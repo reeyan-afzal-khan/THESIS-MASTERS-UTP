@@ -40,6 +40,12 @@ The research questions follow the design cycle. RQ1 examines the feature represe
 	\item How can multi-domain feature fusion, consensus feature selection and class balancing be combined in a lightweight machine learning pipeline for DAS event classification?
 	\item How does the lightweight multi-domain machine learning pipeline perform compared with published deep learning models for DAS event classification?
 \end{enumerate}
+Each question is examined against a working hypothesis derived from the literature reviewed in Chapter~\ref{chap:LR}, so that its answer either supports or qualifies an explicit expectation:
+\begin{enumerate}[label=\textbf{H\arabic*.}, leftmargin=*, itemsep=4pt]
+	\item Descriptors from the time, frequency, time--frequency, and spatial domains carry complementary information, so their fusion classifies DAS events more accurately than any single domain.
+	\item Multi-domain fusion, consensus feature selection, and class balancing within the training data can be combined in a pipeline that trains and predicts on CPU cores, and consensus selection reduces the input and training cost of that pipeline substantially at a small cost in classification performance.
+	\item On identical leakage-controlled partitions, the lightweight pipeline achieves classification performance comparable to that of published deep learning models without requiring a GPU, whereas accuracies reported under protocols that leak information overstate performance.
+\end{enumerate}
 
 \section{Research Objectives}
 \label{sec:ResearchObjectives}
@@ -122,7 +128,7 @@ Interpretability follows from the same design. Because every descriptor has a na
 \autoBookmark{sec}{Thesis Structure}
 The remaining four chapters follow the activities of the DSRM, which Chapter~\ref{chap:methodology} describes and \reff{fig:dsrm_flow} summarises: the review of prior work, the design of the pipeline, its demonstration and evaluation, and the consolidation of the findings. Each chapter opens with an overview of its structure and closes with a summary that relates its content to the research questions.
 \begin{itemize}[leftmargin=*, itemsep=4pt]
-	\item \textbf{Chapter~\ref{chap:LR} (Literature Review)} reviews the relationship between artificial intelligence, machine learning, and deep learning; the stages of a signal-classification pipeline, from feature extraction, combination, and selection to class-imbalance handling and modelling; the principles of DAS and its signal processing; machine learning, deep learning, and graph approaches to DAS event classification; deployment requirements; and evaluation protocols, including the leakage controls on which this study relies. It tabulates the feature representations of twelve prior studies together with the evaluation protocol of each, answers the literature part of RQ1, and identifies the three research gaps that motivate RQ1 to RQ3.
+	\item \textbf{Chapter~\ref{chap:LR} (Literature Review)} begins with the DAS problem: the sensing principle, the characteristics and processing of the signal, the challenges of event classification, and the requirements of deployment, from which it derives six criteria for selecting a classification approach. It then reviews the potential solutions, namely classical machine learning, deep learning, and graph-based approaches, together with the stages of a feature-based pipeline from feature engineering to class-imbalance handling and modelling, and the evaluation protocols and leakage controls on which published results depend. It compares twelve prior studies by feature representation, evaluation protocol, and the six criteria, answers the literature part of RQ1, and interprets the comparison as three research gaps that motivate RQ1 to RQ3 and justify the approach of this thesis.
 
 	\item \textbf{Chapter~\ref{chap:methodology} (Methodology)} justifies the adoption of the DSRM, maps the research questions and objectives to its activities, and describes the pipeline in detail: the primary and evaluation datasets and their sample manifests, the leakage found in their released protocols and the group-aware partitions that replace them, the preprocessing chain, four-domain feature extraction and fusion, consensus feature selection, class balancing, classifier configuration, the baseline models, and the procedures used to evaluate them.
 

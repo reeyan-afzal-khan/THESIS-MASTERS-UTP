@@ -1,0 +1,685 @@
+\section{Overview}%
+\label{sec:chap3Overview}
+\autoBookmark{sec}{Overview}
+This chapter describes the design, construction, demonstration, and evaluation of the artefact of this thesis: a lightweight multi-domain machine learning pipeline that converts a raw DAS window into an event label through window-level conditioning, multi-domain feature engineering, ensemble feature selection, class-imbalance treatment, and classification. Every learning component runs on CPU cores, and the model size, training time, and processing time per window are measured on the embedded platform for which the pipeline is intended. The evaluation protocol is treated as part of the artefact, because an accuracy that a deployment could not reproduce does not satisfy the design objectives. The pipeline was designed on the Tomasov dataset and applied without modification to the Cao dataset; where a stage must treat the two differently, this is stated explicitly. \refs{sec:chap3DSRMFramework} presents the research design, and \refs{sec:chap3DSRMProblem} to \refs{sec:chap3DSRMCommunication} address the six activities of the Design Science Research Methodology (DSRM) in turn.
+
+\section{Research Design: The DSRM Framework}
+\label{sec:chap3DSRMFramework}
+\autoBookmark{sec}{Research Design: The DSRM Framework}
+Design science research produces and evaluates purposeful artefacts that address identified problems~\cite{hevner2004design}. Peffers et al.~\cite{peffers2007dsrm} operationalise it as a six-activity process, and Gregor and Hevner~\cite{gregor2013positioning} classify the resulting contribution by the novelty of the problem and of the solution. DSRM suits this study for three reasons. Its principal output is a constructed artefact, a classification pipeline together with the protocol under which it is evaluated. The study is problem-centred, beginning from the limitations of DAS event classification (\refs{sec:ResearchProblemStatement}). DSRM also requires rigorous and repeatable evaluation, without which a comparison between a feature pipeline and deep learning models is uninformative. In the terms of Gregor and Hevner, the pipeline is an improvement: a new solution, assembled from established components, to a known problem (\refs{sec:chap5Contributions}).
+
+\reff{fig:dsrm_flow} shows the six activities as executed, with the input and output of each and the section in which it is documented. The process was iterative, and evidence from Activity~5 revised Activity~3 four times. The first blocked partition of the Tomasov data left one class without test samples and was redesigned; the Friedman analysis initially used to compare classifiers was withdrawn once its blocking assumption was found to be violated; the baselines were extended from the two published CNNs to five architectures published from 2024 onwards; and after the first evaluation, an invariance audit of the feature code revealed a numerical residue in the normalisation, which was made exact before the pipeline was run again. Every refinement was decided on training and validation evidence or, in the last case, on an audit of the code, and the held-out test sets served only for evaluation. Table~\ref{tab:dsrm_mapping} identifies the activity that addresses each research question and objective, and Chapter~\ref{chap:Conclusion} uses it to assess whether each objective has been achieved.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+	font=\footnotesize,
+	node distance=3mm and 5mm,
+	act/.style={draw, thick, rounded corners=2pt, fill=gray!15, text width=3.2cm, align=center, inner sep=4pt},
+	io/.style={draw, fill=white, text width=8.6cm, align=left, inner sep=4pt},
+	ref/.style={font=\scriptsize\itshape},
+	arr/.style={-{Latex[length=2.2mm]}, thick},
+	iter/.style={-{Latex[length=2.2mm]}, thick, dashed},
+]
+\node[io] (o1) {\textbf{In:} research gaps from the literature (Chapter~\ref{chap:LR}); leakage audit of the released evaluation protocols.\\\textbf{Out:} problem statement; research questions RQ1--RQ3.\\{\scriptsize\itshape \refs{sec:chap3DSRMProblem}}};
+\node[io, below=of o1] (o2) {\textbf{In:} RQ1--RQ3.\\\textbf{Out:} research objectives RO1--RO3; six design criteria including evaluative validity.\\{\scriptsize\itshape \refs{sec:chap3DSRMObjectives}}};
+\node[io, below=of o2] (o3) {\textbf{In:} primary (Tomasov) and evaluation (Cao) datasets; design criteria.\\\textbf{Out:} verified group-aware partitions; stateless preprocessing chain; $1{,}002$-feature extractor; eight-method consensus selection; six balancing strategies; seven classifiers; published-CNN and recent-architecture baselines.\\{\scriptsize\itshape \refs{sec:chap3DSRMDesign}}};
+\node[io, below=of o3] (o4) {\textbf{In:} artefact; frozen partition manifests; Jetson AGX Orin and a workstation.\\\textbf{Out:} trained configurations on both datasets for the full and consensus feature sets; baselines trained on identical partitions.\\{\scriptsize\itshape \refs{sec:chap3DSRMDemonstration}}};
+\node[io, below=of o4] (o5) {\textbf{In:} predictions on the held-out test partitions.\\\textbf{Out:} effectiveness and per-class behaviour; confound and protocol-attribution diagnostics; generalisation across recordings, campaigns, and systems, including the Tomasov--Cao label mapping; statistics over independent acquisitions; model size, training time, and processing time per window.\\{\scriptsize\itshape \refs{sec:chap3DSRMEvaluation}; Chapter~\ref{chap:ResultsAndDiscussion}}};
+\node[io, below=of o5] (o6) {\textbf{Out:} this thesis; journal and conference publications; public code, partition manifests, predictions, and assumption files.\\{\scriptsize\itshape \refs{sec:chap3DSRMCommunication}; Chapter~\ref{chap:Conclusion}}};
+
+\node[act, left=of o1] (a1) {\textbf{Activity 1}\\Problem identification and motivation};
+\node[act, left=of o2] (a2) {\textbf{Activity 2}\\Objectives of a solution};
+\node[act, left=of o3] (a3) {\textbf{Activity 3}\\Design and development};
+\node[act, left=of o4] (a4) {\textbf{Activity 4}\\Demonstration};
+\node[act, left=of o5] (a5) {\textbf{Activity 5}\\Evaluation};
+\node[act, left=of o6] (a6) {\textbf{Activity 6}\\Communication};
+\node[draw, dashed, rounded corners=2pt, above=4mm of a1, text width=3.2cm, align=center, inner sep=3pt] (entry) {Problem-centred initiation};
+
+\draw[arr] (entry) -- (a1);
+\draw[arr] (a1) -- (a2);
+\draw[arr] (a2) -- (a3);
+\draw[arr] (a3) -- (a4);
+\draw[arr] (a4) -- (a5);
+\draw[arr] (a5) -- (a6);
+\foreach \i in {1,...,6} {\draw[arr] (a\i) -- (o\i);}
+\draw[iter] (a5.west) -- ++(-0.5,0) |- node[pos=0.25, left, ref] {refine} (a3.west);
+\end{tikzpicture}
+\caption[DSRM activity flow followed in this study]{DSRM activity flow followed in this study, adapted from Peffers et al.~\cite{peffers2007dsrm}. Each activity lists its principal inputs and outputs and the section in which it is reported. The dashed return path marks the design refinements triggered by evaluation evidence.}
+\label{fig:dsrm_flow}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption[Mapping of research questions and objectives to DSRM activities]{Mapping of the research questions and research objectives to the DSRM activities that address them.}
+\label{tab:dsrm_mapping}
+\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.2cm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Research question and objective} & \textbf{DSRM activity}\\
+\midrule
+RQ1 and RO1: feature representations & Activity~1, problem identification and motivation (Chapter~\ref{chap:LR}; \refs{sec:chap3DSRMProblem}), completed by the comparison of feature domains in Activity~5\\
+\addlinespace
+RQ2 and RO2: development of the pipeline & Activity~3, design and development (\refs{sec:chap3DSRMDesign}), demonstrated in Activity~4\\
+\addlinespace
+RQ3 and RO3: evaluation against deep learning models & Activity~5, evaluation (\refs{sec:chap3DSRMEvaluation}; Chapter~\ref{chap:ResultsAndDiscussion})\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{DSRM Activity 1: Problem Identification and Motivation}
+\label{sec:chap3DSRMProblem}
+\autoBookmark{sec}{DSRM Activity 1: Problem Identification and Motivation}
+The first activity established the problem that the artefact must solve. \refs{sec:ResearchProblemStatement} stated it, and the review required by RO1 made its representational part specific: earlier studies drew their descriptors from one to three of the four signal domains, none reduced its descriptors by agreement among several selection criteria, and the cost of computing and using descriptors was seldom reported (\refs{sec:chap2ResearchGap}). A further problem emerged during the work. The pipeline was first evaluated on the Tomasov dataset alone, and extending it to the Cao dataset required the evaluation protocol to be specified for data with a different structure. That specification revealed that the protocols used with both datasets allow information to pass between the training and test data, because overlapping windows share raw samples and every window of a recording session shares its acquisition conditions. \refss{sec:chap3LeakageAudit} shows that the problem is material; verified leakage-controlled partitions therefore became part of the artefact and the evaluation basis for all three research questions.
+
+\section{DSRM Activity 2: Requirements and Design Criteria of the Pipeline}
+\label{sec:chap3DSRMObjectives}
+\autoBookmark{sec}{DSRM Activity 2: Requirements and Design Criteria of the Pipeline}
+The second activity defines the objectives of a solution. From RO1, the pipeline must describe every window with descriptors from all four signal domains and allow the contribution of each domain to be measured. From RO2, it must fuse those descriptors, reduce them by consensus selection, and handle class imbalance within the training data while remaining lightweight. From RO3, it must be evaluated against published deep learning models on identical leakage-controlled partitions, with every model measured in the same way on the same hardware.
+
+Six design criteria follow from these requirements. \refss{sec:chap2Criteria} established the rationale for each from the literature; this section defines how each is measured. \emph{Effectiveness} (RO3) is measured by macro-$F_1$ and balanced accuracy on held-out data. \emph{Lightness} (RO2) is measured on embedded hardware by four quantities: the stored size of the trained model, the classification time per window, the total processing time per window including feature extraction, and the training time with the hardware it requires. The targets are CPU-only training and inference, a model of a few megabytes, classification in well under a millisecond per window, and a total processing time per window within the window-arrival interval on a few CPU cores. \emph{Interpretability} (RO1 and RO2) is measured by the traceability of every selected feature to a named descriptor, a signal domain, a definition, and the code that computes it. \emph{Robustness} is measured by stability under class imbalance, repeated partitioning, and held-out acquisitions, and \emph{reproducibility} by fixed seeds, frozen partition manifests, and released code. \emph{Evaluative validity} (RO3), the property that a reported metric is measured under conditions that a deployment could reproduce, is enforced by assertions in code rather than by statements in text.
+
+\section{DSRM Activity 3: Design and Development}
+\label{sec:chap3DSRMDesign}
+\autoBookmark{sec}{DSRM Activity 3: Design and Development}
+The artefact is built in six phases: data acquisition, leakage identification, and partitioning (\refss{sec:chap3Phase1}); signal preprocessing (\refss{sec:chap3Preprocessing}); multi-domain feature extraction and fusion (\refss{sec:chap3Phase2}); preparation of model-ready data (\refss{sec:chap3ModelReady}); feature selection and class balancing (\refss{sec:chap3Phase3}); and classifier design (\refss{sec:chap3Phase4}). \refss{sec:chap3Baselines} describes the baselines. \reff{fig:methodology_framework} presents the complete workflow. Every phase is executed on Tomasov and then, unchanged, on Cao, and the few steps that differ are marked in the figure. The two decision points of the figure mark where the workflow loops or branches: a partition that fails verification is redesigned, and models are trained with and without feature selection, with the validation set guiding the choice of balancing strategy and classifier under fixed hyperparameters. The order of the workflow is itself a control, since the leakage audit and the group-aware partition precede all signal processing, and every component that learns from data is fitted on training rows only.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth,height=0.80\textheight,keepaspectratio]{Figures/fig03_EC_pineline.png}
+\caption[Complete workflow of the study]{Complete workflow of the study. Tomasov (primary) and Cao (evaluation) pass through the same pipeline; the branch on the right trains the baseline architectures on raw windows from the same group-aware partitions.}
+\label{fig:methodology_framework}
+\end{figure}
+
+\subsection{Data Acquisition, Leakage Identification, and Partitioning}
+\label{sec:chap3Phase1}
+\autoBookmark{subsec}{Data Acquisition, Leakage Identification, and Partitioning}
+
+\subsubsection{Datasets and Sample Manifests}
+\label{sec:chap3Dataset}
+\label{sec:chap3Manifests}
+\autoBookmark{subsubsec}{Datasets and Sample Manifests}
+Two public DAS datasets are used (Table~\ref{tab:dataset_comparison}). The Tomasov perimeter-security dataset~\cite{tomasov2025dataset} is the primary dataset: the pipeline was designed on it, and the principal results are reported on it. It was acquired with an OptaSense ODH-F interrogator on a university campus, with the fibre buried about 1\,m beneath the pavement, and is released as continuous HDF5 streams of $1{,}700$ loci at 1.02\,m spacing and a 20\,kHz pulse rate. Nine event classes were annotated by hand on band-limited power maps as a Boolean mask over (time-block, locus) cells, and the published $8{,}192$-sample window with a $2{,}048$-sample hop yields $439{,}754$ annotated windows from 16 recordings. The Cao dataset~\cite{caoxin2023opendataset} is the evaluation dataset, used to test whether the design and its conclusions hold on an independent system. It contains $15{,}419$ pre-segmented records of six classes, each of $10{,}000$ time samples across 12 spatial points at 10\,m spacing, released in fixed training and test folders. Two fibre spans were used and no per-file marker distinguishes them, so a nominal sampling rate is adopted as an assumption, and one zero-byte record is excluded, which leaves $15{,}418$ records. The two datasets share no hardware, sensing principle, channel geometry, or taxonomy, so a conclusion that holds on both can be attributed to the method rather than to a single installation.
+
+\begin{table}[!htbp]
+	\centering
+	\caption{The two public DAS datasets used in this study.}
+	\label{tab:dataset_comparison}
+	\small
+	\begin{tabular}{@{}lll@{}}
+		\toprule
+		\textbf{Property} & \textbf{Tomasov \etal\ 2025} & \textbf{Cao \etal\ 2023}\\
+		\midrule
+		Role in this study  & Primary dataset            & Evaluation dataset \\
+		Sensing principle   & Phase-sensitive OTDR       & Intensity $\Phi$-OTDR \\
+		Interrogator        & OptaSense ODH-F            & Not specified \\
+		Event classes       & 9                          & 6 \\
+		Spatial channels    & 1{,}700                    & 12 \\
+		Channel spacing     & 1.02\,m                    & 10\,m \\
+		Sampling rate       & 20\,kHz                    & 8--12.5\,kHz (nominal) \\
+		Sample unit         & Continuous stream          & Pre-segmented record \\
+		Analysis windows    & 439{,}754                  & 15{,}418 \\
+		Independent groups  & 16 recordings              & 441 sessions \\
+		Imbalance (max:min) & 30.9:1                     & 1.3:1 \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+Table~\ref{tab:dataset} records the property of the Tomasov data that governs the entire analysis. Five of the nine classes (\emph{construction}, \emph{manipulation}, \emph{openclose}, \emph{regular}, and \emph{running}) each originate from a single recording, so for those classes recording identity and class identity are the same variable. No partition can separate the two, and \refss{sec:chap3ConfoundDesign} describes the diagnostics that measure the consequence rather than assume its absence.
+
+\begin{table}[!htbp]
+	\centering
+	\caption{Class-wise statistics of the Tomasov perimeter-security dataset.}
+	\label{tab:dataset}
+	\small
+	\begin{tabular}{@{}lrrr@{}}
+		\toprule
+		\textbf{Class} & \textbf{Windows} & \textbf{Recordings} & \textbf{Share (\%)}\\
+		\midrule
+		Regular      & 210{,}023 & 1 & 47.76\\
+		Car          & 58{,}017  & 4 & 13.19\\
+		Construction & 54{,}832  & 1 & 12.47\\
+		Fence        & 43{,}981  & 3 & 10.00\\
+		Walk         & 19{,}155  & 2 & 4.36\\
+		Manipulation & 17{,}710  & 1 & 4.03\\
+		Longboard    & 15{,}367  & 2 & 3.49\\
+		Running      & 13{,}877  & 1 & 3.16\\
+		Openclose    & 6{,}792   & 1 & 1.54\\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+Table~\ref{tab:data_strengths} summarises the strengths and weaknesses of the two datasets that bear on this study. The weaknesses cannot be removed by the method. They are controlled where possible, by group-aware partitioning (\refss{sec:chap3Partitioning}) and by the diagnostics of \refss{sec:chap3ConfoundDesign}, and are otherwise reported as limitations (\refs{sec:chap5Limitations}).
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Strengths and weaknesses of the two datasets]{Strengths and weaknesses of the two datasets used in this study, as they bear on the design and on the interpretation of the results.}
+	\label{tab:data_strengths}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{1.2}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.7cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+		\toprule
+		\textbf{Dataset} & \textbf{Strengths} & \textbf{Weaknesses}\\
+		\midrule
+		Tomasov (primary) & Public; nine perimeter-security classes recorded on a university campus with a fibre buried beneath the pavement; continuous streams with cell-level annotations, so every window and the raw samples that it reads can be reconstructed exactly; $1{,}700$ loci at 1.02\,m spacing, which supports spatial and spatio-temporal descriptors & Only 16 recordings, five classes each drawn from a single recording, so recording and class are confounded; imbalance of $30.9{:}1$; manual annotation whose label noise was not estimated; no released partition, and the published 256-sample stride makes consecutive windows overlap by $96.9\%$\\
+		\addlinespace[3pt]
+		Cao (evaluation) & Public; an unrelated intensity-based sensing system, so the method can be tested beyond one installation; 441 recording sessions; near balance of $1.3{:}1$; pre-segmented records that do not overlap & Released partition places 423 of the 441 sessions in both folders; two fibre spans without a per-file marker, so the sampling rate is nominal; only 12 channels at 10\,m spacing, which limits spatial resolution; interrogator not specified; one zero-byte record\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+Before any signal is read, each dataset is converted into a \emph{sample manifest}, a table with one row per analysis window that records its label, its physical provenance, and every dependence group to which it belongs. The manifest is built from metadata alone and is the single authoritative record of each sample; every later stage is joined to it through a unique sample identifier. For Tomasov, an annotated cell at block index $b$ becomes a row when a complete window fits, and the row records the interval of raw samples $\mathcal{I}_b$ that the window reads,
+\begin{equation}
+	b \le n_{\mathrm{blocks}} - \frac{L}{H}, \qquad \mathcal{I}_b = \bigl[\, bH,\; bH + L \,\bigr),
+	\label{eq:readinterval}
+\end{equation}
+with block length $H = 2{,}048$, window length $L = 8{,}192$, and $n_{\mathrm{blocks}}$ blocks in the recording, so that the leakage audit and the guard bands can be computed exactly. For Cao, each record becomes one row, and its filename is parsed into acquisition date, operator, event, session token, and record index. The session identifier concatenates date, operator, class, and session token, and the date is retained as the unit of the leave-one-date-out evaluation. The released folder is recorded only so that the released protocol can be audited.
+
+\subsubsection{Identification of Leakage in the Released Protocols}
+\label{sec:chap3LeakageAudit}
+\autoBookmark{subsubsec}{Identification of Leakage in the Released Protocols}
+The leakage examined in this thesis was not anticipated at the outset. In the first design cycle, the pipeline was evaluated on Tomasov alone under a stratified random $80/10/10$ partition of windows, the form of protocol used by the authors of the dataset and by several later studies (\refs{sec:chap2RelatedWorks}). It performed well across the taxonomy, including an $F_1$ of $0.72$ with $70\%$ recall on \emph{openclose}, the smallest class and one captured in a single recording. Introducing the Cao dataset in the second cycle prompted a re-examination of the assumption on which the first cycle rested, namely that individual windows are independent samples. The re-examination asked of each dataset what the smallest statistically independent unit of data is, and it answered from the way the data were generated rather than from model behaviour, in five steps.
+
+The first step examined window overlap. A window of $L = 8{,}192$ samples spans $L/H = 4$ annotation blocks, and consecutive windows advanced by a stride $s$ share the fraction
+\begin{equation}
+	\rho_{\mathrm{ov}}(s) = \frac{L - s}{L}, \qquad \rho_{\mathrm{ov}}(2{,}048) = 0.75, \qquad \rho_{\mathrm{ov}}(256) \approx 0.969
+	\label{eq:overlap}
+\end{equation}
+of their raw samples, so at the 256-sample stride of the dataset authors $96.9\%$ of a window is shared with its predecessor (\reff{fig:window_overlap}). The overlap is spatial as well as temporal: windows at neighbouring loci, 1.02\,m apart, read the same time interval, and their 32-channel patches share 31 channels. A random partition distributes these near-duplicates across training and test, the mechanism that also inflates accuracy in sensor-based activity recognition~\cite{dehghani2019windows}.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.9\textwidth,keepaspectratio]{Figures/fig14_window_overlap.png}
+\caption[Overlap between consecutive Tomasov analysis windows]{Consecutive analysis windows in the Tomasov dataset share $6{,}144$ of their $8{,}192$ raw samples. Under a random split these overlapping windows are distributed across training, validation, and test.}
+\label{fig:window_overlap}
+\end{figure}
+
+The second step tabulated the recording inventory. The $439{,}754$ Tomasov windows originate from only 16 recordings, and for the five single-recording classes any property of the recording, such as its noise floor or coupling, predicts the label perfectly. All $6{,}792$ \emph{openclose} windows come from one recording of 128 annotated blocks, about 13\,s of signal, so under a random partition almost every test window had near-duplicates in training. The third step examined the session structure of Cao. Its filenames follow the pattern \texttt{date\_operator\_event\_session\_data\_N}, which shows that many records were cut from each continuous session; the session rather than the record is therefore the unit of independence, as the subject is in clinical sensor data~\cite{saeb2017usecase}.
+
+The fourth step quantified the contamination from the manifests, without reading any signal; \refs{sec:resLeakage} reports the result, which shows both released protocols to be almost entirely contaminated. Contamination shows that a protocol can be exploited, not that a reported accuracy was inflated, so the fifth step tests that relationship directly: protocol-attribution experiments (\refss{sec:chap3ConfoundDesign}) train a model twice with every factor fixed except the partition, so that any difference is attributable to the protocol alone.
+
+Two leakage pathways therefore originate in the data: raw samples shared by overlapping windows, and acquisition conditions shared within a recording or session. Three further pathways arise in the modelling pipeline whenever a feature selector, a resampler, or a scaler is fitted on rows that are later used for evaluation (\refss{sec:chap2LeakPipeline}). The partitioning scheme below closes the two data pathways, the confinement of every fitted component to training rows (\refss{sec:chap3ModelReady}) closes the three pipeline pathways, and each control follows the recommendations summarised in Table~\ref{tab:leakage_controls} and is enforced by the structure of the code or by an assertion that halts execution.
+
+\subsubsection{Group-Aware Partitioning}
+\label{sec:chap3Partitioning}
+\autoBookmark{subsubsec}{Group-Aware Partitioning}
+The partitioning scheme replaces both released protocols. It follows four rules, consistent with blocked cross-validation for structured data~\cite{roberts2017crossvalidation}, subject-wise partitioning~\cite{saeb2017usecase}, and h-block and hv-block cross-validation~\cite{burman1994hblock,racine2000hvblock}. A partition boundary may fall only between whole groups of dependent samples; each dataset targets an approximate $80/10/10$ division; every class must be present in every split; and the partition is computed once from the manifest, before any feature is extracted, and stored in frozen form for every later experiment.
+
+\emph{Tomasov.} Leave-one-recording-out partitioning cannot cover the full taxonomy, because a single-recording class would be absent from training whenever its recording is held out, and stratified group $k$-fold over fixed-duration zones balanced the number of groups rather than of windows and left \emph{openclose} without test samples. Each recording is therefore partitioned along its timeline (Algorithm~\ref{alg:blocked}). Its windows are divided at the deciles of their block order into ten contiguous segments of approximately equal window mass, aligned to block boundaries, and a seeded random offset $o_r$ selects segment $o_r$ for validation and segment $(o_r + 1) \bmod 10$ for test, so that held-out data do not always lie at the start or end of a recording. Each recording--segment pair is one split group, 154 in total. The assignment of whole segments makes the groups disjoint but not the raw samples, so the blocks read by each split at any locus are dilated by a guard of $G = L/H = 4$ blocks, one window length, and any window that reads a dilated block of another split is removed. Afterwards, windows in different splits share no time sample at any channel. The guard bands remove $39{,}560$ windows ($9.00\%$ of the annotated set) and shift the realised division from $79.98/9.96/10.06$ to $84.63/7.61/7.75$ (\reff{fig:split_timeline}).
+
+\begin{algorithm}[!htbp]
+	\caption{Blocked partitioning of one Tomasov recording with guard bands.}
+	\label{alg:blocked}
+	\DontPrintSemicolon
+	\KwIn{Manifest rows of recording $r$ with block indices $b_i$; number of segments $S = 10$; window span $B = L/H = 4$ blocks; guard width $G = 4$ blocks; seeded generator $\rho$}
+	\KwOut{Split tag and retention flag for every row of $r$}
+	Sort the rows by $b_i$ and compute the rank quantile $q_i \in [0, 1)$ of each row\;
+	$s_i \leftarrow \lfloor S\, q_i \rfloor$, then $s_i \leftarrow \min\{s_j : b_j = b_i\}$ so that no block spans two segments\;
+	Draw an offset $o_r$ uniformly from $\{0, \dots, S - 1\}$ using $\rho$\;
+	Tag segment $o_r$ as \textit{val}, segment $(o_r + 1) \bmod S$ as \textit{test}, and every other segment as \textit{train}\;
+	\ForEach{split $k \in \{\textit{train}, \textit{val}, \textit{test}\}$}{
+		$F_k \leftarrow \bigcup_{i \in k} \{b_i, \dots, b_i + B - 1\}$ \tcp*{blocks read by $k$}
+		$\hat{F}_k \leftarrow \{\, b : |b - b'| \le G \text{ for some } b' \in F_k \,\}$ \tcp*{dilate by $G$}
+	}
+	\ForEach{row $i$ assigned to split $k$}{
+		$\mathrm{keep}_i \leftarrow \bigl[\, \{b_i, \dots, b_i + B - 1\} \cap \bigcup_{k' \neq k} \hat{F}_{k'} = \emptyset \,\bigr]$\;
+	}
+\end{algorithm}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.95\textwidth,keepaspectratio]{Figures/fig15_split_timeline.png}
+\caption[Blocked partitioning of the Tomasov dataset]{Blocked partitioning of the Tomasov dataset. Each row is one recording and colour denotes split; gaps are guard bands, removed so that no raw sample is shared between splits.}
+\label{fig:split_timeline}
+\end{figure}
+
+Three classes dominate the Tomasov annotations, and \emph{regular} alone accounts for $47.8\%$ of all windows. After partitioning and guard-band removal, so that the split geometry cannot depend on which windows are retained, these classes are decimated to $12{,}350$ (\emph{regular}), $29{,}010$ (\emph{car}), and $27{,}420$ (\emph{construction}) windows, with the same fraction drawn in every (class, split) cell. Decimation removes a further $227{,}736$ windows and reduces the imbalance ratio from $30.9{:}1$ to $6.6{:}1$, leaving the $172{,}458$ windows on which every Tomasov result is computed. Because it only deletes whole windows, it cannot reintroduce overlap. Because the test split is decimated in the same proportion, accuracy and per-class precision are measured at the decimated class prevalence, whereas the recall of each class is unaffected in expectation; \refss{sec:chap5LimScope} considers the prevalence on a live fibre. Cao is balanced to $1.3{:}1$ as released and is not decimated.
+
+\emph{Cao.} The split group is the recording session. Sessions are distributed over ten folds by stratified group $k$-fold under the fixed seed; eight folds form the training set and the remaining two the validation and test sets, which gives a $78.84/9.47/11.69$ division with 351, 46, and 44 sessions. Records do not overlap, so no guard band is required. The same operator or acquisition date may appear in more than one split, since prohibiting it would leave several classes without training data, and generalisation to unseen dates is tested separately (\refss{sec:chap3ConfoundDesign}).
+
+\emph{Verification.} Four properties are asserted in code before any model is trained, and the pipeline halts if any of them fails: no split group appears in more than one split; no sample identifier is duplicated; for Tomasov, the raw-sample blocks read by the three splits are pairwise disjoint within every recording; and every class is present in every split. The checks are repeated on the decimated manifest, so that they hold on the exact windows used for training and evaluation (\refss{sec:resPartitions}).
+
+\subsection{Signal Preprocessing}
+\label{sec:chap3Preprocessing}
+\autoBookmark{subsec}{Signal Preprocessing}
+Preprocessing converts the raw interrogator output into a quantity that a feature extractor can describe meaningfully. Any contaminant that survives it is absorbed into the descriptors as though it were information about the event.
+
+\subsubsection{The Raw Signal and Windowing}
+\label{sec:chap3RawSignal}
+\label{sec:chap3Windowing}
+\autoBookmark{subsubsec}{The Raw Signal and Windowing}
+A DAS channel records the optical phase, or the backscattered intensity, at one point of the fibre, and four components are superimposed on the vibration of interest: (i) a large, slowly varying offset and drift caused by thermal expansion, laser wavelength drift, and slow strain accumulation, which would otherwise dominate every amplitude statistic and low-frequency bin; (ii) broadband instrument and shot noise; (iii) coherent fading, a channel-specific and time-varying loss of sensitivity; and (iv) an acquisition-specific gain set by the interrogator, the coupling, and the burial, which is fixed within a recording and different between recordings. Demeaning and band-pass filtering address (i) and (ii), and amplitude normalisation addresses (iv). Component (iii) cannot be estimated from a single window and is treated as a limitation in the interpretation of the spatial domain.
+
+Both datasets are reduced to a common unit of analysis. Tomasov streams are cut into windows of $T = 8{,}192$ samples advanced by $H = 2{,}048$, matching the grid of the annotation mask, so the guard-band computation is exact. Each Cao record yields a single window, a centre crop of $8{,}192$ of its $10{,}000$ samples that keeps the disturbance the authors positioned at its centre and allows one extractor to serve both datasets; Cao windows therefore never overlap. Each window provides a one-dimensional signal $x \in \mathbb{R}^{T}$ for the time, frequency, and time--frequency extractors and a space--time patch $X \in \mathbb{R}^{C \times T}$ for the spatial extractor. For Tomasov, $C = 32$ loci are centred on the annotated channel, which supplies $x$; for Cao, $C = 12$, and $x$ is the highest-energy channel.
+
+\subsubsection{Conditioning Chain}
+\label{sec:chap3DCRemoval}
+\label{sec:chap3Filtering}
+\label{sec:chap3Normalisation}
+\label{sec:chap3PreprocProperties}
+\label{sec:chap3PreprocCost}
+\autoBookmark{subsubsec}{Conditioning Chain}
+Each window passes through three operations: removal of its mean $\mu_x$, a fourth-order Butterworth band-pass filter $\mathcal{H}_{\mathrm{BP}}$ from 20 to 2000\,Hz, and standardisation to zero mean and unit variance,
+\begin{equation}
+	\tilde{x} = \frac{\mathcal{H}_{\mathrm{BP}}(x - \mu_x) - \mu_{\mathcal{H}}}{\sigma_{\mathcal{H}}},
+	\label{eq:preprocess}
+\end{equation}
+where $\mu_{\mathcal{H}}$ and $\sigma_{\mathcal{H}}$ are the mean and standard deviation of the filtered signal. Equation~\eqref{eq:preprocess} is the exact form with which every result of Chapter~\ref{chap:ResultsAndDiscussion} was computed. The first run divided by $\sigma_{\mathcal{H}} + \epsilon$, with $\epsilon = 10^{-12}$ as a guard against silent channels, and \refss{sec:chap5LimResidue} shows, through an invariance audit that tests whether any descriptor changes under a per-channel gain, that the constant left a trace of the raw amplitude. With the exact form, descriptors that are constant by construction are written as their exact values, and the magnitude spectrum is floored $120$\,dB below its peak, so that the near-zero DC bin of a de-meaned window cannot set the spectral minimum. Demeaning comes first because the filter is applied forward and backward, and a large constant offset at the boundaries of a finite window would produce a transient. The Butterworth response has a maximally flat passband, so it imposes no ripple on the spectral shape that the frequency descriptors measure. The band limits follow the physics of the events: 20\,Hz lies above thermal and slow-strain drift and below the fundamental frequency of footstep and vehicle excitation, and 2000\,Hz retains the transients of impacts and digging while discarding a region that contains mainly instrument noise. The upper edge is clipped to $0.99$ times the Nyquist frequency, so that one specification serves both datasets. The filter is implemented as second-order sections and applied forward and backward, which gives zero phase distortion, a requirement of descriptors that depend on the timing of signal features (burst structure, envelope moments, and the centroid trajectory).
+
+Normalisation requires justification, because absolute amplitude is genuine information: a passing vehicle does excite the fibre more strongly than a footstep. Absolute amplitude in DAS, however, is determined by interrogator gain and fibre coupling, which are constant within a recording and differ between recordings. With five of the nine Tomasov classes each drawn from a single recording, an amplitude-preserving representation would give the classifier a near-perfect recording fingerprint, a shortcut to the label that no deployment could reproduce. Per-window normalisation is designed to remove that shortcut. It is primarily a leakage control, and its measured cost is accepted. Two consequences follow. A few amplitude descriptors become constant by construction and are removed by the variance filter of the selection ensemble, and the coefficient of variation, which would divide by a mean that is now zero, is replaced by the scale-invariant ratio of root-mean-square to median absolute deviation.
+
+The chain has three properties that matter for the validity of the evaluation. It is \textbf{stateless}: every parameter is computed from the window itself, so preprocessing cannot transfer information between samples or splits and may precede partitioning, whereas feature scaling may not and is placed inside the training pipeline. It is \textbf{identical across datasets}, apart from Nyquist clipping, so any difference in outcome is attributable to the data. It is \textbf{applied per channel} to the patch, which removes the per-channel gain differences caused by coupling and fading but also gives every channel the same total energy (\refss{sec:chap3SpatialFeatures}). Its cost is dominated by the filter, $\mathcal{O}(T)$ per channel, and is negligible beside that of feature extraction (\refss{sec:chap3Efficiency}).
+
+\subsection{Multi-Domain Feature Extraction and Fusion}
+\label{sec:chap3Phase2}
+\autoBookmark{subsec}{Multi-Domain Feature Extraction and Fusion}
+Each preprocessed window is described by handcrafted descriptors from four complementary domains: time-domain descriptors of amplitude and morphology, frequency-domain descriptors of spectral structure, time--frequency descriptors of non-stationary behaviour, and spatial and spatio-temporal descriptors of how energy localises and moves across channels. The four domains contribute 112, 90, 739, and 61 descriptors, $1{,}002$ in total, summarised in Tables~\ref{tab:timefeatures} to~\ref{tab:spatialfeatures}.
+
+\subsubsection{Time-Domain Features}
+\label{sec:chap3TimeFeatures}
+\autoBookmark{subsubsec}{Time-Domain Features}
+The 112 time-domain descriptors summarise amplitude, variability, and temporal morphology at low computational cost (Table~\ref{tab:timefeatures}). Besides the standard moments, percentiles, and energy measures such as the root-mean-square value and the crest factor, they include the energies of $K = 10$ equal segments of the window, summarised by their entropy, centroid, spread, and Gini coefficient (Equation~\eqref{eq:gini}); the Hjorth activity, mobility, and complexity and the Katz and Higuchi fractal dimensions; and the burst structure obtained by thresholding the Hilbert envelope.
+
+\begin{table}[!htb]
+	\centering
+	\caption{Summary of time-domain feature groups.}
+	\label{tab:timefeatures}
+	\small
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{0.95}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.1cm} c >{\raggedright\arraybackslash}X@{}}
+		\toprule
+		\textbf{Feature Group} & \textbf{Count} & \textbf{Description}\\
+		\midrule
+		Basic statistical   & 26       & Central tendency, dispersion, percentiles, distribution shape, zero fraction.\\
+		Energy \& power     & $13 + K$ & RMS, energy, shape factors, and $K = 10$ segment energies with their entropy, centroid, spread, and Gini coefficient.\\
+		Temporal patterns   & 19       & Zero crossings, peak and valley statistics, activity factors, autocorrelation.\\
+		Slope \& derivative & 7        & First and second differences, slope-sign changes, waveform length.\\
+		Nonlinear descriptors & 7      & Hjorth parameters, Katz and Higuchi fractal dimensions, Teager--Kaiser energy.\\
+		Envelope-based      & 6        & Moments, entropy, and crest of the Hilbert envelope.\\
+		Burst structure     & 6        & Burst count, rate, duration, gap, and occupancy.\\
+		Histogram-based     & 18       & 16-bin amplitude histogram with entropy and contrast.\\
+		\midrule
+		\textbf{Total}      & \textbf{112} & \\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\subsubsection{Frequency-Domain Features}
+\label{sec:chap3FreqFeatures}
+\autoBookmark{subsubsec}{Frequency-Domain Features}
+The 90 frequency-domain descriptors are computed from the magnitude and power spectra of the real-valued FFT of the window (Table~\ref{tab:freqfeatures}). Band powers are taken in absolute and relative form over seven bands, $[0,50]$, $[50,100]$, $[100,200]$, $[200,400]$, $[400,800]$, $[800,1600]$, and $[1600, f_s/2]$\,Hz, and the DAS band ratios compare the low, middle, and high parts of the spectrum.
+
+\begin{table}[!htbp]
+	\centering
+	\caption{Summary of frequency-domain feature groups.}
+	\label{tab:freqfeatures}
+	\small
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm} c >{\raggedright\arraybackslash}X@{}}
+		\toprule
+		\textbf{Feature Group} & \textbf{Count} & \textbf{Description}\\
+		\midrule
+		Basic spectral statistics & 8  & Mean, std, min, max, and range of magnitude and power.\\
+		Spectral shape            & 8  & Centroid, spread, roll-off, flatness, skewness, kurtosis, slope.\\
+		Peak-related              & 6  & Dominant and secondary peak frequency and amplitude; peak count and ratio.\\
+		Band powers               & 14 & Absolute and relative power in seven bands.\\
+		DAS band ratios           & 7  & Low/mid/high energy ratios, fractions, and high-tail ratio.\\
+		Spectral entropy          & 3  & Shannon entropy, R\'enyi entropy, spectral decrease.\\
+		PSD statistics            & 3  & Max, min, and range of power spectral density.\\
+		Histogram features        & 33 & 32-bin magnitude histogram and its entropy.\\
+		Cepstral coefficients     & 8  & First eight real cepstral coefficients.\\
+		\midrule
+		\textbf{Total}            & \textbf{90} & \\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\subsubsection{Time--Frequency-Domain Features}
+\label{sec:chap3TFFeatures}
+\autoBookmark{subsubsec}{Time--Frequency-Domain Features}
+Because DAS signatures are non-stationary, 739 descriptors model temporal evolution and spectral content jointly (Table~\ref{tab:tffeatures}). The magnitude spectrogram $S(m,k)$ is computed with a Hann window, $N_{\mathrm{FFT}} = 512$, and a hop of 128 samples, which gives a $257 \times 61$ spectrogram per window; a coarser $4096/2048$ setting was rejected because it yields only about five frames, too few for the texture descriptors. Two quantities derived from it recur in the results, the temporal envelope and the spectral flux,
+\begin{equation}
+	E_t(m) = \sum_{k} S(m,k)^2, \qquad F(m) = \Bigl( \sum_{k} \bigl[\, S(m,k) - S(m-1,k) \,\bigr]^2 \Bigr)^{1/2}.
+	\label{eq:envelopeflux}
+\end{equation}
+The minimum, quartiles, and range of $E_t$ describe how evenly the energy of a window is spread over its 61 frames, and the maximum of $F$ marks the most abrupt change of its spectrum. The other groups describe the global power distribution, the spectral marginal, inter-frame dynamics, and a modulation spectrum; the Daubechies-4 discrete wavelet transform (to level 6) and wavelet packet transform (level 4, 16 sub-bands), with coefficient statistics and Teager--Kaiser energies; the texture of the log-spectrogram quantised to 32 levels, with morphological descriptors of its binarised mask; and four DAS-specific indices.
+
+\begin{table}[!htbp]
+	\centering
+	\caption{Summary of time--frequency feature groups.}
+	\label{tab:tffeatures}
+	\small
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}X c@{}}
+		\toprule
+		\textbf{Feature Group} & \textbf{Description} & \textbf{Count}\\
+		\midrule
+		STFT global power      & Distributional descriptors of spectrogram power (statistics, quantiles, shape moments, entropy). & 16\\
+		Temporal envelope ($E_t$) & Statistics of the frequency-integrated power envelope. & 13\\
+		Spectral marginal ($E_f$) & Descriptors of the time-integrated spectral distribution. & 21\\
+		Spectral dynamics      & Inter-frame flux, divergence, coherence, and novelty. & 8\\
+		Modulation spectrum    & Modulation centroid, spread, and entropy across 12 critical bands. & 36\\
+		Band power             & Energy in five DAS-relevant bands (0--20, 20--50, 50--150, 150--300, 300--500\,Hz). & 5\\
+		DWT features           & Daubechies-4 DWT (levels 0--6): coefficient statistics and TKEO summaries. & 140\\
+		WPT features           & Wavelet packet descriptors (level 4, 16 sub-bands): statistics, energy, entropy, ratios. & 357\\
+		GLCM texture           & Grey-level co-occurrence statistics over multiple distances and orientations. & 80\\
+		LBP histogram          & 32-bin local binary pattern histogram of the quantised spectrogram. & 32\\
+		HOG-like features      & 16-bin histogram of oriented gradients of time--frequency edges. & 16\\
+		TF geometry            & Morphological descriptors of the binarised time--frequency mask. & 8\\
+		TF distribution        & Occupancy and anisotropy measures. & 3\\
+		DAS-specific metrics   & Tonal, transient, and cyclostationary indices; low--high band ratio. & 4\\
+		\midrule
+		\textbf{Total}         & & \textbf{739}\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\subsubsection{Spatial and Spatio-Temporal Features}
+\label{sec:chap3SpatialFeatures}
+\autoBookmark{subsubsec}{Spatial and Spatio-Temporal Features}
+The 61 spatial descriptors exploit the synchronised channels of DAS (Table~\ref{tab:spatialfeatures}). With $E_c = \sum_{t} |X_{c,t}|^2$ the energy of channel $c$ of the patch, 29 descriptors characterise the channel-energy distribution: its centroid, spread, and quantiles, its entropy, its inequality, measured by the Gini coefficient of the sorted energies $E_{(k)}$,
+\begin{equation}
+	\mathrm{Gini}(E) = \frac{C + 1 - 2\left(\dfrac{\sum_{k=1}^{C}(C + 1 - k)\, E_{(k)}}{\sum_{k=1}^{C} E_k}\right)}{C},
+	\label{eq:gini}
+\end{equation}
+and the gradients between channels and the clustering of active channels. The 32 spatio-temporal descriptors track how the energy of an event moves across channels within the window. The patch is divided into $B = 32$ consecutive time bins $\mathcal{T}_b$, and the energy-weighted channel position in each bin,
+\begin{equation}
+	\mu_{sp}(b) = \frac{\sum_{c=1}^{C} c\, P_b(c)}{\sum_{c=1}^{C} P_b(c)}, \qquad P_b(c) = \sum_{t \in \mathcal{T}_b} X_{c,t}^2, \qquad b = 1, \ldots, B,
+	\label{eq:trajectory}
+\end{equation}
+traces a trajectory along the fibre. Its velocity, direction, linearity, variance, range, and net drift form the motion and propagation descriptors, and global patch statistics, the temporal activity profile, gradient and texture measures, and coarse histogram statistics complete the group.
+
+\begin{table}[!htb]
+	\centering
+	\caption{Summary of spatial and spatio-temporal feature groups.}
+	\label{tab:spatialfeatures}
+	\small
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{0.95}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}X c@{}}
+		\toprule
+		\textbf{Feature Group} & \textbf{Description} & \textbf{Count}\\
+		\midrule
+		\multicolumn{3}{@{}l}{\textit{Spatial-domain features (from the channel-energy distribution)}}\\[2pt]
+		Localisation \& extent     & Centroid, spread, width, argmax, and active-channel counts at thresholds. & 7\\
+		Distribution \& shape      & Quantiles, skewness, kurtosis, Gini, entropy, flatness, top-channel fractions. & 10\\
+		Gradient \& roughness      & Inter-channel gradient statistics, edge density, smoothness, total variation. & 7\\
+		Clustering                 & Cluster count, mean/max/std cluster size, coverage ratio. & 5\\[4pt]
+		\multicolumn{3}{@{}l}{\textit{Spatio-temporal features (from the 2D space--time patch)}}\\[2pt]
+		Global 2D statistics       & Moments, total energy, and entropy over the patch. & 6\\
+		Temporal activity profile  & Active duration, temporal centroid, spread, burstiness, entropy, skew. & 7\\
+		Motion \& propagation      & Centroid-trajectory velocity, direction, linearity, variance, range, drift. & 7\\
+		Gradient \& texture        & Temporal and channel derivatives, anisotropy, edge densities, gradient correlation. & 8\\
+		Coarse texture statistics  & Histogram energy, entropy, contrast, uniformity. & 4\\
+		\midrule
+		\textbf{Total}             & & \textbf{61}\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+One property of these definitions affects all subsequent analysis. Because the patch is z-scored per channel (\refss{sec:chap3PreprocProperties}), every channel has the same energy in exact arithmetic, $E_c = T$, and the channel-energy profile is flat. The 29 descriptors in the upper part of Table~\ref{tab:spatialfeatures} are therefore constant by construction, and the genuinely spatial information resides in the 32 spatio-temporal descriptors. The implementation writes them as their exact constants, because in the floating-point execution of the first run they were not exactly constant, and \refss{sec:chap5LimResidue} reports the effect of that residue.
+
+\subsubsection{Multi-Domain Feature Fusion}
+\label{sec:chap3Fusion}
+\autoBookmark{subsubsec}{Multi-Domain Feature Fusion}
+The four domain matrices are fused at feature level by concatenation. Once sample counts, identifier order, and label order have been asserted to be identical across them, the fused matrix for $N$ samples is
+\begin{equation}
+	X_{\mathrm{multi}} = \bigl[\, X_{\mathrm{time}} \oplus X_{\mathrm{freq}} \oplus X_{\mathrm{tf}} \oplus X_{\mathrm{spat}} \,\bigr] \in \mathbb{R}^{N \times 1{,}002},
+	\label{eq:fusion}
+\end{equation}
+where $\oplus$ denotes concatenation along the feature axis, and it is joined to the frozen split manifest by sample identifier, so that the partition is never re-derived downstream. Every descriptor keeps a domain prefix (\texttt{TIME:}, \texttt{FREQ:}, \texttt{TF:}, or \texttt{SPAT:}) through selection and attribution; the maximum spectral flux, for example, is stored as \texttt{TF:flux\_max}. Each extractor lists the names of its descriptors in the order in which it computes their values and asserts their number when the library is imported, so the position of a value, its stored name, and the code that computes it cannot drift apart. Table~\ref{tab:traceability} follows four of the descriptors that consensus selection retains on both datasets (\refs{sec:resConsistency}), and one spatio-temporal descriptor retained on Tomasov, from the stored name to the definition and the code; the same lookup applies to all $1{,}002$ names. Extraction is performed in a single pass per window, in chunks by recording, and completed chunks are written as shards so that an interrupted run is resumed rather than restarted.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Traceability from descriptor name to definition and code]{Traceability from stored descriptor name to definition and code, for four of the twelve descriptors selected on both datasets and one spatio-temporal descriptor selected on Tomasov.}
+	\label{tab:traceability}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{1.2}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.7cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{4.1cm}@{}}
+		\toprule
+		\textbf{Stored name} & \textbf{Definition} & \textbf{Equation} & \textbf{Code (module, lines)}\\
+		\midrule
+		\texttt{TIME:energy\_gini} & Gini coefficient of the energies of ten equal segments of the window & \eqref{eq:gini}, applied to segment energies & \texttt{features\_time.py}, 168 and 181; helper \texttt{\_gini}, 25--31\\
+		\addlinespace[3pt]
+		\texttt{TF:Et\_max}, \texttt{TF:Et\_p25}, \texttt{TF:Et\_std} & Maximum, 25th percentile, and standard deviation of the temporal envelope $E_t(m)$ & \eqref{eq:envelopeflux} & \texttt{features\_tf.py}, 182--195\\
+		\addlinespace[3pt]
+		\texttt{SPAT:st\_traj\_range} & Range of the spatial-centroid trajectory $\mu_{sp}(b)$ & \eqref{eq:trajectory} & \texttt{features\_spatial.py}, 171--189\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\subsection{Preparation of Data for Model Training}
+\label{sec:chap3ModelReady}
+\autoBookmark{subsec}{Preparation of Data for Model Training}
+Table~\ref{tab:data_objects} traces each dataset from manifest to model input. Extraction is driven by the final partition manifest, so features are computed only for windows retained after partitioning, guard-band removal, and decimation, and no operation that learns from data is applied before the split tags are attached. After fusion, three assertions confirm that every extracted identifier exists in the manifest, that none is duplicated, and that row $i$ of the fused matrix describes the same window as row $i$ of the manifest. The matrices are stored in single precision, about 0.69\,GB for Tomasov, and left untransformed: tree ensembles are invariant to monotone rescaling, and logistic regression receives a scaler inside its training pipeline. Nine features are exactly constant because of per-window z-scoring and are removed later by the variance selector fitted on training data. No row is removed or modified after fusion, so the test set on which results are reported is exactly the one recorded in the partition manifest.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Data objects from manifest construction to model training]{Data objects produced between manifest construction and model training, with their sizes for each dataset.}
+	\label{tab:data_objects}
+	\small
+	\setlength{\tabcolsep}{4pt}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X >{\raggedleft\arraybackslash}p{2.9cm} >{\raggedleft\arraybackslash}p{2.6cm}@{}}
+		\toprule
+		\textbf{Stage} & \textbf{Object} & \textbf{Tomasov} & \textbf{Cao}\\
+		\midrule
+		Manifest       & One row per annotated window & $439{,}754$ & $15{,}418$\\
+		Partitioning   & Split manifest after guard bands & $400{,}194$ & $15{,}418$\\
+		Decimation     & Final partition manifest & $172{,}458$ & $15{,}418$\\
+		Extraction     & Four domain matrices (112, 90, 739, and 61 columns) & $172{,}458$ rows & $15{,}418$ rows\\
+		Fusion         & Fused matrix aligned with the manifest & $172{,}458 \times 1{,}002$ & $15{,}418 \times 1{,}002$\\
+		Split tagging  & Training rows   & $148{,}229$ & $12{,}155$\\
+		               & Validation rows & $12{,}895$  & $1{,}460$\\
+		               & Test rows       & $11{,}334$  & $1{,}803$\\
+		Selection      & Unanimous consensus columns & 67 & 82\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+Every component that learns from data is fitted on the training matrix alone, in a fixed order. When the consensus subset is used, feature selection is fitted first, and its column mask is applied unchanged to all three matrices. A scaler, where the model requires one, and a resampler, where the balancing strategy uses one, then precede the classifier in a single imbalanced-learning pipeline; at prediction time the fitted scaler is applied and the resampler is bypassed, so validation and test rows are never resampled. Cross-validated estimates use five-fold stratified group $k$-fold over the same split groups on the training matrix, with the selection ensemble refitted inside every fold. Guard bands are not re-applied between folds, so cross-validated figures are used only for comparisons within the training data, such as the selection-bias analysis, and every headline result is taken from the guarded test partition.
+
+\subsection{Feature Selection, Dimensionality Reduction, and Class Balancing}
+\label{sec:chap3Phase3}
+\autoBookmark{subsec}{Feature Selection, Dimensionality Reduction, and Class Balancing}
+
+\subsubsection{Ensemble Feature Selection}
+\label{sec:chap3FeatureSelection}
+\autoBookmark{subsubsec}{Ensemble Feature Selection}
+Eight selectors spanning the filter, wrapper, embedded, and explainability families are combined by consensus voting: variance threshold, one-vs-rest Pearson correlation, mutual information, ReliefF~\cite{li2022relieff}, mRMR~\cite{peng2005mrmr}, recursive feature elimination~\cite{guyon2002rfe}, Boruta~\cite{kursa2010boruta}, and SHAP~\cite{lundberg2017shap}, configured as in Table~\ref{tab:config}. Every selector is fitted on training data only, the expensive ones on class-proportional subsamples of the training split, and each ranks every eligible feature and retains the top half. So that the consensus does not depend on the machine on which it is computed, ties are resolved deterministically: Boruta orders the features it confirms by their median importance, RFE orders each eliminated block by the coefficients of a logistic regression solved to a tolerance of $10^{-8}$, any exact tie that remains goes to the feature that the other methods rank higher and then to the lower column index, and the fused rows follow the order of the frozen manifest, so that every subsample drawn by position is the same on every machine. With $s_{m,j} = 1$ when selector $m$ places feature $j$ in its top half and $s_{m,j} = 0$ otherwise, the vote of feature $j$ and the unanimous consensus subset are
+\begin{equation}
+	v_j = \sum_{m=1}^{8} s_{m,j}, \qquad \mathcal{S}_{\mathrm{cons}} = \{\, j : v_j = 8 \,\}.
+	\label{eq:consensus}
+\end{equation}
+The selectors embody different criteria, so a unanimous selection has support that does not depend on any single assumption; pairwise agreement between selectors is measured with the Jaccard index. Whenever a cross-validated estimate is reported, the whole ensemble is refitted inside every fold, because selection fitted once and then cross-validated on the same split biases the estimate upward~\cite{ambroise2002selection,varma2006bias}.
+
+\subsubsection{Feature Selection for a Lightweight Model}
+\label{sec:chap3LightweightSelection}
+\autoBookmark{subsubsec}{Feature Selection for a Lightweight Model}
+Feature selection is the stage at which the lightweight requirement of RO2 is applied to the representation. Each of the $1{,}002$ descriptors must be computed for every incoming window, held in memory, searched by the learner at every split during training, and read at every prediction. Unanimous consensus, the most aggressive reduction that the design permits, is therefore evaluated as a second feature configuration alongside the full vector. Its effects on dimensionality, training time, model size, and prediction time, and its cost in macro-$F_1$, are measured on the same partitions, together with the curve of validation performance against the number of retained features, from which an intermediate operating point can be chosen (\refss{sec:resSelectionLightweight}). Extraction cost, the largest online cost, decreases only if the extractor computes the retained descriptors alone. The extractor computes each domain in full, so this saving is not realised in the reported runtimes and is left to future work (\refss{sec:chap5FutureCost}).
+
+\subsubsection{Dataset Balancing Strategies}
+\label{sec:chap3Balancing}
+\autoBookmark{subsubsec}{Dataset Balancing Strategies}
+Six strategies are evaluated, each with all seven classifiers so that it is judged across models rather than by one favourable pairing: no balancing, cost-sensitive class weighting, random undersampling, SMOTE~\cite{chawla2002smote}, Borderline-SMOTE~\cite{han2005borderline}, and SMOTE-Tomek~\cite{batista2004balancing}. Every resampler is wrapped with the estimator in an imbalanced-learning pipeline, so it is refitted on the training rows each time the pipeline is fitted and bypassed at prediction~\cite{santos2018imbalanced}. The safeguard is structural: a synthetic training point can never interpolate between samples that are later assigned to the validation set, and the validation and test distributions are never resampled.
+
+\subsection{Classification Model Design}
+\label{sec:chap3Phase4}
+\autoBookmark{subsec}{Classification Model Design}
+Seven classifiers are benchmarked: LightGBM~\cite{ke2017lightgbm}, XGBoost~\cite{chen2016xgboost}, histogram-based gradient boosting, random forest~\cite{breiman2001randomforests}, extremely randomised trees~\cite{geurts2006extremely}, logistic regression, and a decision tree, which serves as an interpretability reference. Each is lightweight in the sense of \refs{sec:ResearchBackground}: it trains and predicts on CPU cores without a GPU, its size is bounded in advance by its configuration (LightGBM, for instance, grows at most 500 rounds of one tree per class with at most 64 leaves each), and it reaches its decisions through splits or weights on named descriptors. Shared hyperparameters are fixed across models, so the comparison isolates the learning algorithm rather than the tuning budget, and cost-sensitive learning uses the class-weight parameter of each estimator, or sample weights for XGBoost. Table~\ref{tab:config} gives the complete configuration of the reported run, which is applied to both datasets without per-dataset tuning; no reported setting depends on a library default.
+
+\begin{table}[!htbp]
+	\centering
+	\caption{Complete experimental configuration.}
+	\label{tab:config}
+	\scriptsize
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{1.1}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}X@{}}
+		\toprule
+		\textbf{Component} & \textbf{Setting}\\
+		\midrule
+		Seed & 42, applied to every estimator, sampler, and selector\\
+		Window / hop & $8{,}192$ / $2{,}048$ samples\\
+		Band-pass & Butterworth order 4, 20--2{,}000\,Hz, upper edge clipped to $0.99\,f_s/2$\\
+		STFT & $N_{\mathrm{FFT}} = 512$, hop 128, Hann window\\
+		Wavelet & db4; DWT 6 levels; WPT 4 levels (16 sub-bands); 32 grey levels for GLCM and LBP\\
+		Partition & Tomasov: 10 contiguous equal-mass segments per recording (8/1/1), seeded offset per recording; guard band 4 blocks (one window length). Cao: stratified group $k$-fold, 10 folds merged 8/1/1. Target fractions 0.8/0.1/0.1\\
+		Split group & Tomasov: contiguous recording segment (recording $\times$ segment; 154 groups). Cao: recording session (date, operator, class, session; 441 groups)\\
+		Decimation & Tomasov only, after partitioning: \emph{regular} $12{,}350$, \emph{car} $29{,}010$, \emph{construction} $27{,}420$ windows; equal sampling fraction in every split\\
+		LightGBM & 500 estimators, learning rate 0.05, max depth 15, 64 leaves, subsample 0.8 (frequency 1), column sample 0.8\\
+		XGBoost & 500 estimators, learning rate 0.05, max depth 15, subsample 0.8, column sample 0.8, \texttt{tree\_method=hist}, \texttt{eval\_metric=mlogloss}; class weighting through sample weights\\
+		HistGradientBoosting & 500 iterations, learning rate 0.05, max depth 15\\
+		RandomForest / ExtraTrees & 300 estimators, max depth 15\\
+		LogisticRegression & LBFGS, 1{,}000 iterations, standard scaling inside the pipeline\\
+		DecisionTree & Max depth 15\\
+		Balancing & class weight (balanced); random undersampling; SMOTE ($k = 5$); Borderline-SMOTE ($k = 5$); SMOTE-Tomek. All fitted inside each fold on training rows only\\
+		Selection & Variance; Pearson; mutual information ($k = 3$, $n = 20{,}000$); ReliefF ($k = 10$, $n = 6{,}000$); mRMR (greedy, every feature ranked, $n = 20{,}000$); RFE (logistic, tolerance $10^{-8}$, step 0.1); Boruta (RF 800 trees, depth 8, 60 iterations, $n = 8{,}000$); SHAP (RF 200 trees, depth 12, $n = 6{,}000$)\\
+		Consensus & A feature must be selected by all eight methods\\
+		Cross-validation & 5-fold stratified group $k$-fold on training rows over the split groups above; selection refitted per fold\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\subsection{Baseline Models}
+\label{sec:chap3Baselines}
+\label{sec:chap3TomasovCNN}
+\label{sec:chap3CaoCNN}
+\label{sec:chap3SOTA}
+\autoBookmark{subsec}{Baseline Models}
+Two groups of baselines are trained on the same leakage-controlled partitions as the pipeline: the convolutional network published with each dataset, reimplemented so that the comparison is made against the original architecture, and five architectures published from 2024 onwards, which represent the current state of the art on these benchmarks.
+
+\emph{Tomasov CNN.} No implementation was released for the primary dataset, so the architecture is transcribed from its description~\cite{tomasov2025perimeter}: two one-dimensional convolutions with 64 and 256 filters of size 7, each followed by LeakyReLU and max pooling of size 4, then a dense layer with sigmoid activation and a softmax output. Its redundant discrete Fourier transform (RDFT) front end zero-pads the window, transforms it, and keeps $2{,}048$ mean-subtracted log-magnitude bins spanning 0--833\,Hz. The redundancy factor is not stated and is inferred from those quantities,
+\begin{equation}
+	N_{\mathrm{RDFT}} = \frac{f_s\, N_{\mathrm{bins}}}{f_{\max}} = \frac{20{,}000 \times 2{,}048}{833} \approx 49{,}152 = 6 \times 8{,}192,
+	\label{eq:rdft}
+\end{equation}
+which is recorded as an assumption. The specified 256-unit dense layer and a $1{,}024$-unit variant are both evaluated, with $8{,}375{,}561$ and $33{,}155{,}849$ parameters, trained with Adam and class-weighted cross-entropy on the same $148{,}229$ training windows as the pipeline.
+
+\emph{Cao CNN.} The Cao network is taken verbatim from the released implementation: a two-dimensional network over the full $10{,}000 \times 12$ record with two convolution, ReLU, and max-pooling stages and a linear layer over 400 activations, $7{,}421$ trainable parameters in all. Its preprocessing (per-sample min-max scaling to $0$--$255$ without filtering) and training (Adam with learning rate $10^{-4}$ and weight decay $10^{-5}$, unweighted cross-entropy, batch size 100, 50 epochs) follow the released script. Because it is evaluated under both the released and the session-grouped partitions, it also measures how much leakage a low-capacity network exploits.
+
+\emph{Recent architectures.} Five models published from 2024 onwards are reimplemented from their source descriptions: S2-DyGNN, a spectro-spatial dynamic graph neural network~\cite{jeong2026s2dygnn}; the graph attention (GAT) and graph convolutional (GCN) baselines reported alongside it~\cite{jeong2026s2dygnn,shahabudin2024gnn}; DASViT1D, a one-dimensional vision transformer over multi-domain inputs~\cite{dione2025intrusion}; and DAStatFormer, a multi-branch transformer with statistical feature integration~\cite{dione2026dastatformer}. Implementation details that a publication omits are documented in a model-specific assumptions file rather than tuned. All five use identical training rows, test rows, and raw inputs, are trained to convergence with early stopping on validation loss, and are also retrained on a random partition of the same windows, so that the protocol effect can be quantified for each architecture.
+
+\section{DSRM Activity 4: Demonstration}
+\label{sec:chap3DSRMDemonstration}
+\autoBookmark{sec}{DSRM Activity 4: Demonstration}
+The fourth activity applies the complete pipeline to both datasets with the frozen partitions and training-only selection and balancing. Two feature configurations are demonstrated, the full $1{,}002$-dimensional representation and the unanimous consensus subset, alongside the baselines trained on identical rows of the same partition.
+
+\subsection{Experimental Setup}
+\label{sec:chap3ExperimentalSetup}
+\autoBookmark{subsec}{Experimental Setup}
+The pipeline and the baselines were first run, and every runtime was measured, on an NVIDIA Jetson AGX Orin, embedded hardware of the kind that can be installed beside a DAS interrogator, so the reported runtimes describe the target setting directly; its CPU cores and integrated GPU let each model family run on the processor that its design assumes, and its unified memory holds the complete fused Tomasov matrix. Feature extraction, selection, resampling, and the seven classifiers run on the CPU cores, whereas the CNNs and the five recent architectures are trained and executed on the integrated GPU (CUDA) through PyTorch. The software environment comprises Python 3.10 (Anaconda distribution) on Linux (aarch64), with NumPy, SciPy, pandas, and scikit-learn as core libraries, PyWavelets and scikit-image for signal processing, LightGBM and XGBoost as classifiers, Boruta, skrebate, mrmr-selection, and SHAP for feature selection, imbalanced-learn for balancing, and h5py and PyArrow for storage. After an invariance audit revealed a numerical residue in the normalisation of that first run (\refss{sec:chap5LimResidue}), the pipeline was run again with the exact normalisation of Equation~\eqref{eq:preprocess} on a workstation with 32 CPU threads (Windows 11, Python 3.13, the same libraries), and every result of the pipeline in Chapter~\ref{chap:ResultsAndDiscussion} comes from that run. The baselines, which read raw windows rather than the descriptors, and all runtime measurements are those of the board; the GPU of the workstation (an NVIDIA RTX 4060 laptop GPU) served only for the seed runs of four recent architectures (\refss{sec:resSOTA}).
+
+On each dataset and for each feature configuration, all 42 (classifier, balancing strategy) combinations are trained, which gives 168 trained configurations in the main benchmark. For each classifier the strategy with the highest validation macro-$F_1$ is retained, and the retained configuration with the highest validation macro-$F_1$ overall becomes the selected model. Test metrics are reported for all seven retained configurations, so that per-class behaviour can be compared across learners, but every choice is made on validation data alone.
+
+\subsection{Implementation and Reproducibility}
+\label{sec:chap3Implementation}
+\autoBookmark{subsec}{Implementation and Reproducibility}
+The artefact is implemented as a Python library, \texttt{dasfe}, of about $4{,}500$ lines, orchestrated by a numbered series of notebooks. One configuration module holds the paths, seeds, window geometry, and split policy, and stages exchange data only through disk, so each can be re-run on its own from stored intermediates. Established packages supply the transforms and estimators. The code written for this study comprises everything built on them: the manifests, partitions, and verification checks; the preprocessing chain; the definitions of all $1{,}002$ descriptors; the fusion and its alignment checks; the selection ensemble and its vote; the training and evaluation loops; and the reimplementation of the baselines. Three engineering decisions implement the validity claims of this chapter in code: the frozen partition manifest is the single source of truth, read by every experiment including the baselines; the disjointness and alignment checks fail fast, so a violation cannot propagate to a results table; and long computations are resumable. Per-experiment predictions, full-precision metrics, an experiment registry, per-model assumption files, and a script that regenerates every table are stored with the code (Appendix~\ref{app:implementation}).
+
+\section{DSRM Activity 5: Evaluation}
+\label{sec:chap3DSRMEvaluation}
+\autoBookmark{sec}{DSRM Activity 5: Evaluation}
+The fifth activity evaluates the artefact for effectiveness, robustness under imbalance, dimensionality reduction, comparative validity against the baselines, model size and processing time, generalisation beyond the recordings and the system it was trained on, and the extent to which measured performance depends on acquisition-specific structure. Except where a procedure explicitly constructs a stricter partition, every evaluation uses the frozen partition and the protocol of \refss{sec:chap3ModelReady}. Chapter~\ref{chap:ResultsAndDiscussion} reports the outcomes.
+
+\subsection{Performance Metrics}
+\label{sec:chap3Metrics}
+\autoBookmark{subsec}{Performance Metrics}
+Models are evaluated with accuracy, balanced accuracy (the mean of the per-class recalls), macro-averaged precision, recall, and $F_1$, weighted $F_1$, and one-vs-rest AUC-ROC. Because both datasets are imbalanced, macro-$F_1$ and balanced accuracy are the primary metrics; accuracy alone is dominated by the majority classes. For the Cao CNN the two operational rates defined by its authors are also reported: the nuisance alarm rate, the proportion of raised alarms that are false, and the false negative rate, the proportion of genuine events missed. Every difference quoted in the text is computed from unrounded scores, so it may differ by up to $0.01$ from a difference of the displayed values.
+
+\subsection{Confound, Attribution, and Generalisation Diagnostics}
+\label{sec:chap3ConfoundDesign}
+\label{sec:chap3LODO}
+\label{sec:chap3Probe}
+\label{sec:chap3LORO}
+\label{sec:chap3SelectionBias}
+\label{sec:chap3ProtocolAttribution}
+\label{sec:chap3StricterProtocols}
+\label{sec:chap3Mapping}
+\autoBookmark{subsec}{Confound, Attribution, and Generalisation Diagnostics}
+Because five Tomasov classes each originate from a single recording, partitioning alone cannot establish whether the measured performance reflects event recognition or recording recognition, and a sample-disjoint partition gives no indication of how far a published figure depended on its own protocol. Five diagnostics and three stricter protocols address these questions. The recording-identity probe and the protocol-attribution design were constructed for the two datasets of this study; the other procedures follow established practice.
+
+\emph{Leave-one-domain-out.} Each feature domain is removed in turn from the fused representation, with the model (LightGBM), the balancing strategy (class weighting), and the partition held fixed. The change in macro-$F_1$ measures the contribution of the domain, although not whether that contribution is event information or recording structure.
+
+\emph{Recording-identity probe.} For each class with two or more recordings, the class is held fixed and each domain is used to predict the recording from which a window originates. Since the class is constant within a probe, accuracy above the majority baseline measures nuisance structure rather than event type. Probes with fewer than three groups, or with a majority baseline above $70\%$, are excluded as degenerate.
+
+\emph{Leave-one-recording-out.} For the four classes with two or more recordings (\emph{car}, \emph{fence}, \emph{longboard}, and \emph{walk}), each recording is held out in turn, and the model is trained on the remaining data with and without the spatial domain. A domain that were purely a recording fingerprint could carry no information about a recording whose fingerprint was absent from training, so a measurable loss when it is discarded indicates transferable event information.
+
+\emph{Selection bias.} The same model is cross-validated over the same grouped folds of the training set with the selection ensemble fitted either once on the full training split or inside every fold; the difference between the two estimates is the optimism of selection performed outside the cross-validation loop.
+
+\emph{Protocol attribution.} The reconstructed Tomasov CNN is trained three times with architecture, seed, front end, and training recipe held fixed and only the partition varied: (A) the blocked leakage-controlled partition; (B) a random partition of the same $2{,}048$-hop windows; and (C) a random partition of windows re-cut at the authors' 256-sample stride, which reproduces their window density. The same blocked-versus-random comparison is applied to every feature configuration of the pipeline and to each of the five recent architectures.
+
+\emph{Stricter protocols.} The frozen partition measures generalisation to unseen segments of recordings represented in training. Three stricter protocols test generalisation to new acquisitions: leave-one-recording-out on Tomasov, as above; leave-one-date-out on Cao, which holds out each of the ten acquisition dates in turn; and cross-dataset transfer between the two sensing systems.
+
+\emph{Cross-dataset label mapping and transfer.} The two taxonomies were designed independently, so transfer requires a correspondence between their labels. It was constructed from the physical mechanism by which each event excites the fibre, using the published class definitions, and only one-to-one correspondences were accepted (Table~\ref{tab:label_mapping}). The mapping covers $95{,}985$ of the $172{,}458$ Tomasov windows ($55.7\%$) and $10{,}437$ of the $15{,}418$ Cao records ($67.7\%$). The remaining classes have no unambiguous counterpart and are excluded rather than merged. \emph{Running} also consists of footfall, but merging it into \emph{walk} would alter a class that already has a counterpart, and the \emph{excavation} pair already joins events of very different scale, construction machinery on Tomasov and manual digging on Cao. Transfer uses only the 941 time, frequency, and time--frequency features, because the spatial descriptors depend on channel count and spacing (32 channels at 1.02\,m against 12 at 10\,m). Features are mapped to a normal distribution by a quantile transform fitted on the training system alone, and LightGBM with class weighting is trained on every harmonised window of one dataset and tested on every harmonised window of the other, in both directions. A within-dataset reference on the same four classes separates the cost of transfer from the cost of the reduced taxonomy.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Shared event types of the Tomasov and Cao datasets]{Shared event types of the Tomasov and Cao datasets, the physical mechanism behind each, and the samples each covers. Tomasov counts are windows in the final partition; Cao counts are records.}
+	\label{tab:label_mapping}
+	\small
+	\setlength{\tabcolsep}{4pt}
+	\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X l r l r@{}}
+		\toprule
+		\textbf{Shared event} & \textbf{Mechanism at the fibre} & \textbf{Tomasov} & \textbf{Windows} & \textbf{Cao} & \textbf{Records}\\
+		\midrule
+		Background  & Ambient state, no target event & Regular      & 12{,}349 & Background & 2{,}945\\
+		Walk        & Pedestrian footfall & Walk         & 18{,}101 & Walking    & 2{,}450\\
+		Impact      & Impulsive strikes through a structure or the ground & Fence        & 38{,}115 & Knocking   & 2{,}530\\
+		Excavation  & Ground worked by machinery or tools & Construction & 27{,}420 & Digging    & 2{,}512\\
+		\midrule
+		Mapped      & & 4 of 9 classes & 95{,}985 & 4 of 6 classes & 10{,}437\\
+		Not mapped  & & 5 classes      & 76{,}473 & 2 classes      & 4{,}981\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\subsection{Statistical Testing over Independent Units}
+\label{sec:chap3Statistics}
+\label{sec:chap3PartitionVariance}
+\label{sec:chap3Bootstrap}
+\label{sec:chap3PairedComparison}
+\autoBookmark{subsec}{Statistical Testing over Independent Units}
+The classifiers and balancing strategies were initially compared with the Friedman test and post-hoc Nemenyi analysis~\cite{demsar2006statistical}, with the six balancing strategies as blocks and the seven classifiers as treatments. That design was withdrawn because its blocks are not independent replicates: they resample the same training rows, are scored on the same test rows, and share one partition and one feature matrix, the form of dependence that inflates the significance of standard tests~\cite{dietterich1998tests,nadeau2003inference}. Three procedures whose units of replication are genuinely independent replace it.
+
+\emph{Partition variance.} The leakage-controlled partition is regenerated with five seeds, re-cutting the Tomasov segments and guard bands and redrawing the Cao sessions into new folds, and LightGBM, random forest, and logistic regression with class weighting are retrained on each, with the Tomasov population capped at $8{,}000$ windows per class. Because features exist only for windows retained by the original partition, each repeat re-partitions that fixed population, which isolates partition variance but slightly understates it.
+
+\emph{Group bootstrap intervals.} Confidence intervals on the test set are obtained with $2{,}000$ bootstrap resamples~\cite{efron1979bootstrap} at three levels: individual windows; zones on Tomasov or sessions on Cao; and recordings on Tomasov or acquisition dates on Cao. Resampling whole acquisitions respects the dependence between their windows~\cite{field2007clustered}, whereas the window-level interval is computed only to show how much it understates the uncertainty. A level is marked not estimable for macro-$F_1$ when resamples routinely omit entire classes.
+
+\emph{Paired comparison over held-out acquisitions.} This procedure replaces the withdrawn Friedman design. The six balancing strategies are compared under LightGBM on blocks that are independent by construction: each block is one held-out acquisition, eleven recordings on Tomasov and ten dates on Cao, and the model is trained on all the others, with the Tomasov population capped at $3{,}000$ windows per class. Pairwise differences are tested with the Wilcoxon signed-rank test~\cite{wilcoxon1945individual} and corrected with the Holm procedure~\cite{holm1979simple,demsar2006statistical}.
+
+\subsection{Model Size, Training Time, and Processing Time per Window}
+\label{sec:chap3Efficiency}
+\autoBookmark{subsec}{Model Size, Training Time, and Processing Time per Window}
+This procedure tests the lightness criterion of Activity~2 (\refs{sec:chap3DSRMObjectives}) and supplies the cost side of the comparison required by RO3. Offline cost (corpus extraction, selector fitting, and training) is reported separately from online cost (per-window extraction and classification), and times are measured with wall-clock timers placed around the fit and predict calls on the platform of \refss{sec:chap3ExperimentalSetup}. Every model, the pipeline and each baseline, is described by four quantities.
+\begin{enumerate}[label=(\roman*), leftmargin=*, itemsep=3pt]
+	\item \textbf{Model size}: the stored parameters at 32 bits each. For a network these are its trainable weights, so the size equals that of its fp32 weight file. For a gradient-boosted ensemble of $n_{\mathrm{trees}}$ trees with $n_{\mathrm{leaves}}$ leaves in total, every split node stores a feature index and a threshold and every leaf an output value, so the ensemble stores
+	\begin{equation}
+		P = 2\,(n_{\mathrm{leaves}} - n_{\mathrm{trees}}) + n_{\mathrm{leaves}}
+		\qquad \text{parameters, of size} \qquad
+		S = \frac{4P}{10^{6}}\ \mathrm{MB}.
+		\label{eq:modelsize}
+	\end{equation}
+	The native LightGBM text file, which also stores training statistics such as split gains, is larger and is reported alongside.
+	\item \textbf{Classification time per window}: $t_{\mathrm{inf}} = T_{\mathrm{test}}/N_{\mathrm{test}}$, the test-set prediction time divided by the number of test windows, measured on the CPU for the classifiers and on the GPU for the networks.
+	\item \textbf{Total processing time per window}: $t_{\mathrm{total}} = t_{\mathrm{prep}} + t_{\mathrm{inf}}$, where $t_{\mathrm{prep}}$ is the time to convert a raw window into the input of the model, the feature-extraction time for the pipeline. Where the input of a network is computed outside the timed forward pass, the measured value is a lower bound and is marked as such.
+	\item \textbf{Training time}: $T_{\mathrm{train}}$ on the full training split, together with the processor it requires.
+\end{enumerate}
+The total processing time is compared with the window-arrival interval
+\begin{equation}
+	\Delta t = \frac{H}{f_s},
+	\label{eq:arrival}
+\end{equation}
+which is $102.4$\,ms for Tomasov ($H = 2{,}048$, $f_s = 20$\,kHz) and $204.8$\,ms for Cao at its nominal sampling rate of 10\,kHz. A pipeline keeps pace with one stream of windows on a single core when $t_{\mathrm{total}} \le \Delta t$, and otherwise requires $\lceil t_{\mathrm{total}} / \Delta t \rceil$ cores. The classification time is amortised over the test set, as for a monitoring system that buffers windows, and excludes the fixed overhead of a single isolated call.
+
+\section{DSRM Activity 6: Communication}
+\label{sec:chap3DSRMCommunication}
+\autoBookmark{sec}{DSRM Activity 6: Communication}
+This thesis, the publications listed at its end, and the publicly released code, partition manifests, predictions, and assumption files communicate the artefact and its evaluation, so that the study can be audited and extended (Appendix~\ref{app:implementation}).
+
+\section{Summary}
+\label{sec:chap3Summary}
+\autoBookmark{sec}{Summary}
+This chapter organised the research around the six DSRM activities (Table~\ref{tab:dsrm_mapping}). Activities~1 and~2 defined the problem and six measurable design criteria. Activity~3 built the artefact on Tomasov and applied it unchanged to Cao: verified group-aware partitions, a stateless preprocessing chain, $1{,}002$ named descriptors from four domains, training-only consensus selection and class balancing, seven CPU-only classifiers, and reimplemented baselines. Activities~4 and~5 specified the demonstration on embedded hardware and the evaluation procedures, whose results Chapter~\ref{chap:ResultsAndDiscussion} reports.

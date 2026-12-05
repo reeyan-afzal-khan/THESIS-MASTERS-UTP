@@ -1,0 +1,403 @@
+\section{Overview}%
+\label{sec:chap2Overview}%
+\autoBookmark{sec}{Overview}%
+This chapter reviews the literature on event classification in DAS with two aims: to establish what a suitable classification approach must achieve, and to assess how far existing approaches achieve it. \refs{sec:chap2DAS} begins with the DAS problem, from the sensing principle to the requirements of deployment, and derives six criteria for selecting a classification approach. \refs{sec:chap2ML} reviews and compares the potential solutions and the stages of the feature-based pipeline in which the selected techniques operate, and \refs{sec:chap2Leakage} reviews the evaluation protocols on which published results rest. \refs{sec:chap2RelatedWorks} compares twelve DAS studies in tables and answers the literature part of RQ1, \refs{sec:chap2ResearchGap} interprets that comparison as three research gaps and justifies the approach adopted in this thesis, and \refs{sec:chap2Summary} concludes the chapter.
+
+\section{Distributed Acoustic Sensing and Event Classification}
+\label{sec:chap2DAS}
+\autoBookmark{sec}{Distributed Acoustic Sensing and Event Classification}
+This section establishes the problem that a DAS event classifier must solve, from the sensing principle and the characteristics of the signal to the challenges of classification and the requirements of deployment, and derives from them the criteria against which candidate approaches are compared in the rest of the chapter.
+
+\subsection{Principles of DAS and \texorpdfstring{$\Phi$-OTDR}{Phi-OTDR}}
+\label{sec:chap2DASprinciples}
+\autoBookmark{subsec}{Principles of DAS}
+Chapter~\ref{chap:Introduction} introduced DAS as a technique that turns a standard optical fibre into a continuous array of virtual acoustic sensors; the measurement principle matters here because it fixes the structure of the data that a classifier receives. The interrogator launches short pulses of coherent laser light into the fibre and records the light that refractive-index inhomogeneities return by Rayleigh backscattering (\reff{fig:das-system}). The delay between the launch of a pulse and the arrival of its backscatter identifies the position from which the light returned, so each resolvable position becomes a measurement channel~\cite{hartog2017introduction}, and a disturbance that strains the fibre changes the phase of the light backscattered from the strained section, which phase-sensitive optical time-domain reflectometry ($\Phi$-OTDR) detects~\cite{he2021review,liu2025advances}. Repeating the measurement with every pulse samples each channel in time, so the pulse repetition rate is the temporal sampling rate, bounded by the length of the fibre because the backscatter of one pulse must return from the far end before the next is launched; the pulse duration and the gauge length, the section of fibre over which the change of phase is evaluated, set the spatial resolution~\cite{hartog2017introduction}. Within these limits a single interrogator can monitor tens of kilometres of cable, which has made DAS an active field of research~\cite{shang2022das} with applications in pipeline, railway, road-traffic, and perimeter monitoring~\cite{wu2024pipeline,yurekli2025railway,deng2025roadtraffic,juarez2005intrusion}. Interrogators either demodulate the optical phase, which varies in proportion to the strain, or record only the intensity of the backscatter, which responds to a disturbance but not in proportion to it~\cite{he2021review}; the two datasets of this thesis were recorded with one system of each kind (\refss{sec:chap3Dataset}).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{Figures/fig01_DAS.png}
+\caption[Operating principle of a DAS system]{Operating principle of a DAS system. The interrogation unit launches laser pulses into the fibre, an acoustic field near the fibre shifts the optical phase of the light, and the backscattered light returning to the unit is analysed to locate and measure the disturbance.}
+\label{fig:das-system}
+\end{figure}
+
+\subsection{DAS Signal Characteristics}
+\label{sec:chap2DASsignalChar}
+\autoBookmark{subsec}{DAS Signal Characteristics}
+The output of an interrogator is a two-dimensional array indexed by time and by position along the fibre, commonly analysed as distance--time maps or as time--frequency matrices from which descriptors are derived~\cite{kandamali2022ml}. Four characteristics of this array shape the design of a classifier. The first is \emph{volume}: the interrogator of the primary dataset of this thesis samples $1{,}700$ positions at 20\,kHz~\cite{tomasov2025dataset}, 34 million samples for every second of continuous monitoring, so each portion of the stream must be reduced to a compact description at the rate at which new data arrive. The second is \emph{non-stationarity}: footsteps and strikes on a fence produce short impulses, and a passing vehicle produces vibration whose strength and spectrum change as it approaches and recedes, which is why time--frequency analysis with the short-time Fourier transform (STFT) or wavelet transforms is widely applied to DAS signals~\cite{kandamali2022ml,kozmin2025wavelet}. The third is \emph{spatial structure}: a disturbance excites several neighbouring channels with different strengths and delays, so the extent and movement of its energy along the fibre help to separate a localised event from activity that spreads along the cable~\cite{shen2024abnormal,kozmin2025wavelet}. The fourth is the \emph{dependence of a signature on the conditions of measurement}. The fibre senses axial strain far more strongly than broadside strain, so the same event produces a weaker signature when it acts perpendicular to the cable~\cite{zhan2020das}; the amplitude and spectrum of a signature also change with the distance of the source and with the coupling between the fibre and the ground; and every channel is contaminated by ambient noise, coherent fading, and environmental interference~\cite{huang2024noise}. The signature of an event therefore depends on where and how it was recorded as well as on what the event was, and no single view of the signal describes an event completely.
+
+\subsection{DAS Signal Processing}
+\label{sec:chap2DASsignal}
+\autoBookmark{subsec}{DAS Signal Processing}
+Front-end processing aims to raise the signal-to-noise ratio, mitigate coherent fading, and convert backscatter into representations suitable for classification~\cite{kandamali2022ml}, typically through temporal and spatial band-pass filtering, amplitude normalisation, channel selection or aggregation, and time--frequency analysis. The choice and ordering of these operations are consequential, because any component of the raw measurement that survives preprocessing is absorbed into the descriptors as though it were information about the event. Early long-perimeter intrusion systems combined handcrafted features such as energy, spectral amplitude, and variance with fixed thresholds and spatial-consistency checks; they performed adequately in controlled settings but degraded under environmental variability, which motivated adaptive, learning-based methods~\cite{juarez2005intrusion}. Learned denoising has since been proposed, for example with densely connected residual convolutional networks~\cite{huang2024noise}. The preprocessing chain in this thesis combines DC-offset removal, Butterworth band-pass filtering, and z-score normalisation, with the normalisation step also serving as a leakage control (\refss{sec:chap3Normalisation}).
+
+\subsection{Challenges in DAS Event Classification}
+\label{sec:chap2DASchallenges}
+\autoBookmark{subsec}{Challenges in DAS Event Classification}
+\refs{sec:ResearchProblemStatement} stated the difficulties of DAS event classification in summary form. The literature documents five challenges, each of which places a requirement on a classification approach.
+
+\emph{Variability of event signatures.} Because a signature depends on the orientation of the event, its distance from the fibre, the coupling, and the noise at the time of recording, a classifier must recognise events under conditions that differ from those of its training data. Fixed decision rules fail this requirement~\cite{juarez2005intrusion}, and learned models face it in the form of dataset shift and calibration drift~\cite{shi2025benchmarking}.
+
+\emph{Number of classes.} Perimeter security requires a label for each of several event types rather than a decision between event and background. High accuracies are most often reported for tasks with two to four classes~\cite{bublin2021event,shen2024abnormal,kozmin2025wavelet}, whereas on the nine-class campus benchmark the authors of the dataset reached $85.61\%$ with mel-frequency cepstral coefficient (MFCC) inputs~\cite{tomasov2025perimeter}, and the higher accuracies reported since then come from high-capacity models evaluated under protocols that do not group windows by recording. A larger taxonomy demands finer distinctions, and a classifier that is accurate on average may still fail on individual classes.
+
+\emph{Class imbalance.} Real DAS datasets are typically dominated by background or routine activity, leaving operationally critical events under-represented~\cite{shen2024abnormal}, so an overall accuracy can remain high while most instances of a rare but important event are missed. Recognition must therefore be judged class by class.
+
+\emph{Scarcity of labelled data.} Each event must be staged or observed and then located in the recording, as in the hand annotation of the primary dataset (\refss{sec:chap3Dataset}), and semi-supervised learning has been explored to reduce this effort, for example in the monitoring of rock-slope failures~\cite{kang2024semisupervised}. Small labelled datasets limit the capacity of the models that can be trained reliably, and large engineered feature sets overfit them unless their dimensionality is reduced in a principled manner~\cite{wani2025dimensionality,guyon2003variable}.
+
+\emph{Dependence between samples.} DAS datasets are built by cutting continuous recordings into analysis windows, so neighbouring windows may share raw samples and all windows of a recording share its acquisition conditions. A partition that ignores this dependence can reward a model for recognising the recording rather than the event~\cite{roberts2017crossvalidation,kapoor2023leakage}, so performance must be measured under conditions that a deployment could reproduce (\refs{sec:chap2Leakage}).
+
+\subsection{Operational and Deployment Requirements}
+\label{sec:chap2DASdeployment}
+\autoBookmark{subsec}{Operational and Deployment Requirements}
+Recognition accuracy is necessary but insufficient for operational monitoring, which imposes constraints on latency, throughput, bandwidth, and energy consumption across sensing, transport, storage, and inference~\cite{deng2025roadtraffic}. Production studies of DAS road-traffic systems identify the design of the inference pipeline and buffered pre-computation as key engineering challenges~\cite{deng2025roadtraffic}, and hybrid ensembles have demonstrated real-time hazard detection on railways~\cite{yurekli2025railway}. Deep networks tailored to DAS can be accurate but often need hardware accelerators to meet these constraints~\cite{shi2025benchmarking}, which has motivated both efficient deep architectures and feature-engineered pipelines in which a reduced descriptor set feeds a fast classifier~\cite{shen2024abnormal,kozmin2025wavelet}. Because an alert may lead to an intervention that has to be justified afterwards, the personnel who act on it and those who later audit the system also need to see why it was raised, which favours models whose decisions can be traced to properties of the signal (\refss{sec:chap2AIMLDL}). Few studies report the online cost of the complete pipeline: those reviewed in \refs{sec:chap2RelatedWorks} that provide timing data generally report only the inference time of the classifier, which omits the preparation of its input and the cost of training (\refss{sec:chap2ProcessingCost}).
+
+\subsection{Criteria for Selecting a Classification Approach}
+\label{sec:chap2Criteria}
+\autoBookmark{subsec}{Criteria for Selecting a Classification Approach}
+The characteristics, challenges, and requirements reviewed above lead to six criteria against which a classification approach for DAS can be judged: effectiveness, lightness, interpretability, robustness, reproducibility, and evaluative validity (Table~\ref{tab:selection_criteria}). They structure the comparison of approaches in \refss{sec:chap2ApproachComparison} and of published studies in \refss{sec:chap2RWCriteria}. This subsection gives only the rationale for each; \refs{sec:chap3DSRMObjectives} converts them into measurable targets. The criteria are not independent. Effectiveness and lightness tend to pull in opposite directions, because higher-capacity models reach higher reported accuracy at greater computational cost; interpretability favours named inputs, which constrains the representation as well as the classifier; and evaluative validity is a precondition for the others, since a claim of effectiveness or robustness is only as trustworthy as the protocol under which it was measured. Evaluative validity is listed in its own right because the dependence between DAS samples allows an evaluation to lack it without any visible sign.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Criteria for selecting a classification approach]{Criteria for selecting a classification approach for DAS event classification, the rationale for each, and the subsections of this chapter from which each follows.}
+	\label{tab:selection_criteria}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{1.2}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2.3cm}@{}}
+		\toprule
+		\textbf{Criterion} & \textbf{Rationale} & \textbf{Basis in this chapter}\\
+		\midrule
+		Effectiveness & Every event class, including rare but operationally critical classes, must be recognised reliably, because false alarms and missed detections both carry a cost & \ref{sec:chap2DASchallenges}, \ref{sec:chap2DASdeployment}\\
+		\addlinespace[3pt]
+		Lightness & Classification must run beside the interrogator on resource-constrained edge hardware and keep pace with the data rate, which concerns training and the preparation of the input as well as prediction & \ref{sec:chap2DASsignalChar}, \ref{sec:chap2DASdeployment}\\
+		\addlinespace[3pt]
+		Interpretability & The basis of a security-related decision must be traceable to properties of the signal, which favours interpretable models over post-hoc explanations of black boxes~\cite{rudin2019stop} & \ref{sec:chap2DASdeployment}\\
+		\addlinespace[3pt]
+		Robustness & Performance must remain stable under class imbalance and under changes in recording conditions & \ref{sec:chap2DASsignalChar}, \ref{sec:chap2DASchallenges}\\
+		\addlinespace[3pt]
+		Reproducibility & Results must be verifiable, so that comparisons between methods can be checked and repeated~\cite{pineau2021reproducibility}; leakage is a recognised source of irreproducible results~\cite{kapoor2023leakage} & \ref{sec:chap2Leakage}\\
+		\addlinespace[3pt]
+		Evaluative validity & Reported performance must be measured under conditions that a deployment could reproduce, despite overlapping windows and recording dependence & \ref{sec:chap2DASchallenges}, \ref{sec:chap2Leakage}\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\section{Machine Learning Approaches for DAS Event Classification}
+\label{sec:chap2ML}
+\autoBookmark{sec}{Machine Learning Approaches for DAS Event Classification}
+This section reviews the potential solutions to the problem established in \refs{sec:chap2DAS}, compares them against the criteria of \refss{sec:chap2Criteria}, and examines the stages of the feature-based pipeline whose techniques this thesis adopts, so that each design decision of Chapter~\ref{chap:methodology} can be traced to the literature reviewed here.
+
+\subsection{Artificial Intelligence, Machine Learning, and Deep Learning}
+\label{sec:chap2AIMLDL}
+\autoBookmark{subsec}{Artificial Intelligence, Machine Learning, and Deep Learning}
+Artificial intelligence (AI) is the broad field concerned with computer systems that perform tasks normally associated with human intelligence, such as perception, reasoning, and decision making. Early AI systems encoded expert knowledge as explicit rules, as the threshold-based intrusion detectors of \refss{sec:chap2DASsignal} did; such rules are transparent, but they are written by hand and degrade when conditions change. Machine learning (ML) instead learns a predictive mapping from examples. In the feature-based form used in this thesis, often called classical machine learning, the input is a vector of descriptors designed by a domain expert, and a comparatively shallow model, such as a logistic regression, a support vector machine, a decision tree, or an ensemble of trees, learns to separate the classes~\cite{breiman2001randomforests,cai2018feature}. Such models train quickly on modest hardware, and because their inputs are named, the basis of their decisions can be inspected. Deep learning (DL) is the subfield of ML in which multilayer neural networks learn hierarchical representations directly from raw or lightly processed signals, so the designer specifies an architecture rather than a list of descriptors, at the cost of larger models, more training data, and greater computational demand. The three fields are nested, and ML and DL differ less in purpose than in the origin of the representation: in classical ML it is designed, and in DL it is learned.
+
+The origin of the representation also determines how transparent a model is. A white-box model exposes the basis of its decisions in terms that a person can inspect, as a linear model does through its coefficients and a decision tree through its split rules. A black-box model, typically a deep network with thousands to millions of weights acting on raw input, learns intermediate representations that have no assigned meaning, so its decisions can be explained only retrospectively and approximately~\cite{guidotti2018survey}. Rudin~\cite{rudin2019stop} argues that for high-stakes decisions an interpretable model should be preferred to a black box explained post hoc, because the explanation of a black box need not be faithful to the computation that the model performs. The distinction is a spectrum rather than a dichotomy. An ensemble of hundreds of boosted trees is not transparent as a whole, since no reader can follow all of its splits, but its splits are made on named inputs and its Shapley-value attributions can be computed exactly rather than approximated~\cite{lundberg2020trees}, so it is interpretable at the level of its features. This places gradient-boosted trees over named descriptors between the two ends of the spectrum, considerably closer to the white-box end than a deep network operating on raw signals. Both families are well represented in DAS research: a recent review of DAS event detection and classification found convolutional networks to be the largest group of methods, followed by support vector machines and artificial neural networks, with random forests, $k$-nearest neighbours, and decision trees also in use~\cite{shahabudin2025review}.
+
+\subsection{Classical Machine Learning Approaches}
+\label{sec:chap2DASclassicalML}
+\autoBookmark{subsec}{Classical Machine Learning Approaches}
+A substantial body of DAS work pairs handcrafted features with classical machine learning models. Bublin demonstrated that knowledge-based features combined with classical ML and deep learning could exceed $99.9\%$ accuracy on binary excavator detection, using Fourier and root-mean-square (RMS) descriptors together with image-derived features~\cite{bublin2021event}, and had earlier compared classical, image-based, and deep approaches more broadly~\cite{bublin2019ml}. Cao et al.\ released an open six-class $\Phi$-OTDR dataset with support vector machine (SVM) and CNN baselines, the SVM operating on 16 handcrafted statistical and spectral features~\cite{caoxin2023opendataset}. For urban traffic, Min et al.\ extracted vehicle signals by filtering and scaling ahead of a radial-basis-function SVM~\cite{min2024vehicle}. Shen et al.\ reduced time-domain statistics and fed them, together with a convolutional-recurrent encoder, into a gradient-boosting classifier for imbalanced fibre-vibration data~\cite{shen2024abnormal}, and Kozmin et al.\ combined wavelet packet decomposition and principal component analysis (PCA) with a hybrid logistic-regression and residual-CNN model~\cite{kozmin2025wavelet}. These studies establish that carefully engineered descriptors combined with lightweight classifiers are effective for DAS event discrimination, particularly when the number of classes is small.
+
+\subsection{Deep Learning and Graph-Based Approaches}
+\label{sec:chap2DASdeepLearning}
+\autoBookmark{subsec}{Deep Learning and Graph-Based Approaches}
+Reviews of optical-fibre and acoustic sensing document a migration from handcrafted pipelines towards deep models~\cite{venketeswaran2022recent,cao2025aireview}. In DAS, supervised deep learning is applied directly to spectrograms or distance--time representations~\cite{tomasov2023enhancing,tomasov2025perimeter}: convolutional networks are the default choice for spectrogram-based recognition, convolutional long short-term memory networks have been used for temporal modelling in railway intrusion detection~\cite{li2020convlstm}, and deep models have been deployed for intrusion detection across operational telecommunications networks~\cite{han2024intrusion}. Transformer and graph architectures now set the reported state of the art on the public campus benchmark used in this thesis. DASViT1D, a one-dimensional vision transformer whose multi-domain input combines MFCCs, the redundant discrete Fourier transform (RDFT), and the discrete wavelet transform (DWT), reports $93.5\%$ accuracy on the nine-class taxonomy~\cite{dione2025intrusion}; DAStatFormer, a multi-branch transformer that integrates 24 statistical features per channel, reports $99.93\%$~\cite{dione2026dastatformer}; and S2-DyGNN, a spectro-spatial dynamic graph neural network that treats the channel axis as a graph, reports $94.0\%$ alongside graph attention and graph convolutional baselines~\cite{jeong2026s2dygnn}. Graph neural networks have also been applied to microseismic event detection in DAS data~\cite{shahabudin2024gnn}, and a benchmark of convolutional, recurrent, transformer, state-space, and classical models found no single architecture best under all conditions~\cite{shi2025benchmarking}. These figures are not directly comparable with one another, because each is obtained under its own partition, window density, and taxonomy (\refs{sec:chap2RelatedWorks}).
+
+\subsection{Comparative Analysis of Classification Approaches}
+\label{sec:chap2ApproachComparison}
+\autoBookmark{subsec}{Comparative Analysis of Classification Approaches}
+Table~\ref{tab:approach_comparison} compares the families of approach applied to DAS events against the criteria of \refss{sec:chap2Criteria}. The comparison is made at the level of families rather than individual studies, because the protocols of the studies differ too much for their accuracies to be ranked. Two operational profiles emerge. Feature-based models tend to be smaller, faster to train, and more interpretable, whereas deep models tend to reach higher peak accuracy but demand more computation and offer less transparency~\cite{shi2025benchmarking}; rule-based systems lie at the transparent extreme but lack robustness, and hybrid models gain learned components at the price of traceability. No family satisfies all six criteria on the published evidence, and for robustness and evaluative validity that evidence cannot even decide between the families, because none of the twelve studies compared in \refs{sec:chap2RelatedWorks} keeps the windows of a recording on one side of its partition. Which profile suits a DAS installation is therefore an empirical question that can be answered only by comparing the two on the same data, with the same partitions and the same measures of cost, which is why this thesis compares its classifiers with published deep models rather than with other feature pipelines alone. The remainder of this section reviews the stages of a feature-based pipeline.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Families of approach applied to DAS event classification]{Families of approach applied to DAS event classification, with their strengths and their limitations against the selection criteria.}
+	\label{tab:approach_comparison}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{1.2}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+		\toprule
+		\textbf{Approach} & \textbf{Representative DAS studies} & \textbf{Strengths} & \textbf{Limitations against the criteria}\\
+		\midrule
+		Rule-based thresholds & Juarez et al.~\cite{juarez2005intrusion} & Transparent decisions; no training data required & Rules written by hand; performance degrades under environmental variability (robustness)\\
+		\addlinespace[3pt]
+		Classical ML on engineered descriptors & Bublin~\cite{bublin2021event}; Cao et al.~\cite{caoxin2023opendataset}; Min et al.~\cite{min2024vehicle}; Tomasov et al.~\cite{tomasov2025perimeter} & Small models that train quickly on modest hardware; named inputs that can be inspected; effective when classes are few & Performance bounded by the descriptors chosen (effectiveness); large descriptor sets are redundant and overfit without selection (robustness); extraction cost seldom reported (lightness)\\
+		\addlinespace[3pt]
+		Hybrid descriptor--network models & Shen et al.~\cite{shen2024abnormal}; Kozmin et al.~\cite{kozmin2025wavelet} & Compact handcrafted descriptors combined with learned components & Encoded or projected inputs cannot be traced to named descriptors (interpretability); network training adds cost (lightness)\\
+		\addlinespace[3pt]
+		Convolutional and recurrent networks & Tomasov et al.~\cite{tomasov2023enhancing}; Li et al.~\cite{li2020convlstm}; Han et al.~\cite{han2024intrusion}; Shi and Zong~\cite{shi2025benchmarking} & Representations learned from spectrograms or distance--time maps without manual design; default choice for spectrogram recognition & Larger models, more training data, and usually GPU training (lightness); black-box decisions (interpretability); susceptible to dataset shift and calibration drift (robustness)\\
+		\addlinespace[3pt]
+		Transformer networks & Dione et al.~\cite{dione2025intrusion,dione2026dastatformer} & Highest reported accuracies on the nine-class campus benchmark; integration of multi-domain or statistical inputs & High capacity (lightness); black-box decisions (interpretability); accuracies obtained under partitions not grouped by recording (evaluative validity)\\
+		\addlinespace[3pt]
+		Graph neural networks & Jeong et al.~\cite{jeong2026s2dygnn}; Shahabudin et al.~\cite{shahabudin2024gnn} & Explicit modelling of the relationships between channels & High capacity (lightness); black-box decisions (interpretability); campus-benchmark result obtained under a chronological split not grouped by recording (evaluative validity)\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\subsection{The Feature-Based Classification Pipeline}
+\label{sec:chap2Pipeline}
+\autoBookmark{subsec}{The Feature-Based Classification Pipeline}
+A classification pipeline is the sequence of operations that turns a raw sensor signal into a class label. For DAS, it cuts the time--position stream into analysis windows at one position or a group of neighbouring positions, conditions each window by removing offsets, filtering out-of-band noise, and normalising its amplitude, computes descriptors that summarise the window, fuses them into one feature vector, and passes that vector through feature selection and class-imbalance handling to a trained classifier~\cite{kandamali2022ml,shahabudin2025review}. The early stages apply the same fixed transformation to every window, whereas the selector, the resampler, and the classifier are fitted to training data and then applied unchanged, so they can and must be confined to the training data~\cite{kapoor2023leakage}. Reducing each window to a short vector makes training and storage tractable: a single window of $8{,}192$ samples at one position of the primary dataset already contains more values than the $1{,}002$ descriptors with which Chapter~\ref{chap:methodology} describes it. Because a classifier can separate events only on the properties that its descriptors measure, the choice of descriptors bounds the performance that any learner can reach~\cite{guyon2003variable,sharma2020audio}.
+
+\subsection{Feature Engineering}
+\label{sec:chap2FeatureEngineering}
+\autoBookmark{subsec}{Feature Engineering}
+Feature engineering, the design of the inputs to a model, comprises three activities reviewed below: extracting descriptors from each signal domain, combining the domains into one representation, and selecting the descriptors that the model will use. The processing cost of the result connects feature engineering to the lightness criterion.
+
+\subsubsection{Feature Extraction by Signal Domain}
+\label{sec:chap2FeatureExtraction}
+\autoBookmark{subsubsec}{Feature Extraction by Signal Domain}
+For acoustic and vibration signals, descriptors are conventionally grouped by the domain in which they are computed, and descriptors from different domains carry complementary information~\cite{sharma2020audio}. \emph{Time-domain} descriptors, such as the statistical moments, the root-mean-square value, the crest factor, the zero-crossing rate, and envelope statistics, describe how strong and how impulsive a window is~\cite{sharma2020audio,shen2024abnormal}; they are inexpensive and easy to interpret but say nothing directly about frequency content. \emph{Frequency-domain} descriptors derived from the Fourier transform or the power spectral density, such as the spectral centroid, band powers, and roll-off, separate events with distinct spectral signatures, but a spectrum computed over a whole window discards the timing of events within it. \emph{Time--frequency} descriptors address that limitation: the STFT computes a spectrum for each short frame, wavelet transforms characterise transient and broadband events at several resolutions~\cite{kandamali2022ml,kozmin2025wavelet}, and MFCCs, transferred from speech to vibration and DAS diagnostics, encode spectral shape compactly~\cite{han2024intrusion}. Because they record when in a window each frequency is present, these representations form a domain of their own. \emph{Spatial and spatio-temporal} descriptors exploit the time--space array of DAS: inter-channel coherence, spatial gradients, energy-localisation statistics, and propagation patterns improve robustness to noise and fading and separate localised events from spatially extended activity~\cite{shen2024abnormal,kozmin2025wavelet}. The trend in the literature is away from any single representation and towards multi-domain feature sets.
+
+\subsubsection{Multi-Domain Feature Fusion}
+\label{sec:chap2FeatureFusion}
+\autoBookmark{subsubsec}{Multi-Domain Feature Fusion}
+Testing one domain at a time shows how well each domain separates the classes on its own; combining the domains shows what they add to one another. In the feature definitions of this thesis, kurtosis rises when a window contains a few strong impulses, so it can distinguish a strike on a fence from the steadier vibration of a passing vehicle of similar energy; a band power reports how much of that energy falls within a band; and the STFT envelope shows whether the energy arrives as one burst or as several. Each descriptor answers a different question about the same window. The simplest combination is feature-level fusion, in which the descriptors of each domain are concatenated into one vector; it preserves the identity of every descriptor but increases the dimensionality of the input and introduces redundancy, which is why fusion is normally followed by feature selection. The closest precedent is machine-fault diagnosis, which also classifies vibration signals and in which feature-based learning was the established approach before deep learning~\cite{lei2020applications}: Rauber et al.\ pooled statistical time- and frequency-domain parameters, envelope-spectrum features, and wavelet-packet features of bearing vibration in one set and reduced it by feature selection~\cite{rauber2015heterogeneous}, the same combination of fusion followed by selection that this thesis applies to DAS windows. Fusing complementary sources has also improved prediction in healthcare~\cite{huang2020fusion} and agriculture~\cite{maimaitijiang2020soybean}, and early fusion by concatenation is the form adopted in this thesis.
+
+\subsubsection{Feature Selection}
+\label{sec:chap2FeatureSelection}
+\autoBookmark{subsubsec}{Feature Selection}
+Large engineered feature sets are frequently redundant and costly, and unselected high-dimensional vectors risk overfitting, particularly in small or imbalanced regimes; feature selection identifies a compact subset that preserves discriminative power~\cite{guyon2003variable,wani2025dimensionality}. Filter methods score features independently of any classifier, from variance thresholding and Pearson correlation to mutual information, the minimum-redundancy maximum-relevance (mRMR) criterion, and ReliefF~\cite{peng2005mrmr,li2022relieff,altheneyan2025feature}. Wrapper methods such as recursive feature elimination (RFE)~\cite{guyon2002rfe} and Boruta~\cite{kursa2010boruta} evaluate subsets with a specific learner and so account for interactions at greater cost. Embedded methods fold selection into training, and attribution methods, most prominently SHapley Additive exPlanations (SHAP)~\cite{lundberg2017shap}, rank features by their contribution to the predictions of a trained model~\cite{cai2018feature}. Because each criterion embodies different assumptions, no single method is universally optimal, and filter and wrapper methods may select substantially different subsets from the same data~\cite{altheneyan2025feature}. This motivates consensus selection, in which complementary selectors are combined so that only features supported across several paradigms are retained, the strategy adopted in the present study; it also makes the retention of each feature traceable to several independent criteria.
+
+\subsubsection{Feature Selection and Processing Cost}
+\label{sec:chap2ProcessingCost}
+\autoBookmark{subsubsec}{Feature Selection and Processing Cost}
+Feature selection is also the main means of controlling the processing cost of a feature-based pipeline. Studies that discuss cost use five measures: the \emph{feature count}, such as the 16 handcrafted features of Cao et al.~\cite{caoxin2023opendataset}, the six time-domain statistics of Shen et al.~\cite{shen2024abnormal}, or the 24 statistics per channel of DAStatFormer~\cite{dione2026dastatformer}; the \emph{extraction cost}, which can dominate the online cost of a feature pipeline when time--frequency transforms are involved yet is seldom reported; the \emph{model size}, which for a tree ensemble is set by its trees and leaves, so fewer inputs do not necessarily produce a smaller model; the \emph{training time}, together with the hardware on which it was measured; and, for networks, the \emph{parameter count}, which describes storage but not training effort or the cost of preparing the input. Lightness is therefore claimed more often than it is measured. A complete account requires the stored size of the trained model, the classification time per window, the total processing time per window including the preparation of the input, and the training time with its hardware, measured for every model on the same hardware. This thesis adopts that account (\refs{sec:ResearchBackground}) as the basis of its lightness criterion. Within a pipeline, selection reduces the feature count and the training time directly, and it reduces the extraction cost only if the extractor computes the retained descriptors alone.
+
+\subsection{Class Imbalance Handling}
+\label{sec:chap2ClassImbalance}
+\autoBookmark{subsec}{Class Imbalance Handling}
+If it is not addressed, the imbalance of DAS data biases supervised learning towards the majority class and reduces minority-class recall~\cite{shen2024abnormal}. Cost-sensitive learning leaves the data unchanged but increases the penalty for minority-class errors, for example through inverse-frequency class weighting. Resampling modifies the training distribution: random undersampling discards majority-class samples, whereas the Synthetic Minority Over-sampling Technique (SMOTE)~\cite{chawla2002smote} and its variants, Borderline-SMOTE~\cite{han2005borderline} and SMOTE-Tomek~\cite{batista2004balancing}, synthesise minority-class samples by interpolation, the variants restricting synthesis to decision boundaries or removing ambiguous pairs. Each strategy balances minority-class sensitivity against the risk of synthetic artefacts and additional training cost, so the best choice is dataset-dependent and must be determined empirically. Imbalance handling belongs to the training stage: it is applied to the training data alone, after partitioning, extraction, and selection, while validation and test data keep their natural distribution, because resampling them would change what the metrics measure, and resampling before partitioning would allow synthetic samples derived from evaluation instances to enter the training data~\cite{santos2018imbalanced}.
+
+\subsection{Modelling and Event Classification}
+\label{sec:chap2Classifiers}
+\autoBookmark{subsec}{Modelling and Event Classification}
+Logistic regression and single decision trees are fast and interpretable but limited in their capacity to model non-linear interactions. Bagging ensembles such as random forests and extremely randomised trees reduce variance~\cite{breiman2001randomforests,geurts2006extremely}, and gradient-boosting machines~\cite{friedman2001greedy}, including XGBoost~\cite{chen2016xgboost}, histogram-based gradient boosting, and LightGBM~\cite{ke2017lightgbm}, build additive models that consistently rank among the strongest on tabular feature sets while combining low inference cost with native feature-importance estimates. Because no single architecture is best under all conditions (\refss{sec:chap2DASdeepLearning}), the choice among these classifiers, and between them and deep models, is made empirically, and low-code AutoML libraries have lowered the barrier to such comparisons~\cite{ali2020pycaret}. Whether observed differences are systematic is usually assessed with the Friedman test and post-hoc Nemenyi analysis of Dem\v{s}ar~\cite{demsar2006statistical}, which assume that the blocks over which classifiers are ranked are independent replicates, an assumption that a single partition of one dataset does not satisfy (\refss{sec:chap2LeakStatistics}).
+
+\section{Evaluation Protocols and Data Leakage}
+\label{sec:chap2Leakage}
+\autoBookmark{sec}{Evaluation Protocols and Data Leakage}
+Effectiveness and robustness can be established only through an evaluation, so a reported result is only as reliable as the protocol that produced it. Data leakage is the unintended transfer of information from evaluation data into model training, so that a model is assessed with information it could not legitimately possess at deployment~\cite{kaufman2012leakage}. It is a recognised cause of overly optimistic and irreproducible results: a review of machine-learning-based science found leakage in at least 294 published studies across seventeen fields~\cite{kapoor2023leakage}. Two mechanisms specific to DAS datasets cause it. When analysis windows overlap, a test window shares raw samples with training windows and can be classified correctly by recalling the shared content. When windows come from the same recording session, they share its fibre state, coupling, interrogator gain, background noise, and often operator, so with few sessions per class a flexible model can learn to recognise the session instead of the event. In both cases the test score rises without any gain in the ability to classify events in a recording that the model has never seen, which is the situation of a deployed system~\cite{roberts2017crossvalidation,kapoor2023leakage}, and more flexible models exploit these shortcuts to a greater extent. Table~\ref{tab:leakage_controls} summarises the leakage pathways relevant to DAS, the controls that the literature recommends, and the sections of Chapter~\ref{chap:methodology} in which each control is applied.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Leakage pathways and the controls recommended in the literature]{Leakage pathways relevant to DAS event classification, the controls recommended in the literature, and the sections of Chapter~\ref{chap:methodology} in which each control is applied.}
+	\label{tab:leakage_controls}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{1.15}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{1.8cm}@{}}
+		\toprule
+		\textbf{Pathway} & \textbf{Mechanism} & \textbf{Recommended control} & \textbf{Applied in}\\
+		\midrule
+		Overlapping windows & Random window-level splits place near-duplicate windows in training and test & Blocked partitions with a gap between training and test blocks~\cite{burman1994hblock,racine2000hvblock,bergmeir2012timeseries,dehghani2019windows} & \ref{sec:chap3Partitioning}\\
+		\addlinespace[3pt]
+		Recording or session dependence & Samples from one recording appear in both training and test & Partitioning by subject, session, or recording~\cite{saeb2017usecase,roberts2017crossvalidation} & \ref{sec:chap3Partitioning}, \ref{sec:chap3ConfoundDesign}\\
+		\addlinespace[3pt]
+		Feature selection outside the training fold & Selection uses rows that are later used for evaluation & Selection repeated inside every training fold~\cite{ambroise2002selection} & \ref{sec:chap3FeatureSelection}\\
+		\addlinespace[3pt]
+		Model selection on evaluation data & Configurations are chosen on the data used to report performance & Separate validation data or nested cross-validation~\cite{varma2006bias,cawley2010overfitting} & \ref{sec:chap3ModelReady}\\
+		\addlinespace[3pt]
+		Resampling before partitioning & Synthetic samples interpolate across the split & Resampling inside the training fold only~\cite{santos2018imbalanced} & \ref{sec:chap3Balancing}\\
+		\addlinespace[3pt]
+		Preprocessing fitted on all data & Scaling statistics include evaluation rows & Preprocessing fitted on training data alone~\cite{kapoor2023leakage} & \ref{sec:chap3Preprocessing}, \ref{sec:chap3ModelReady}\\
+		\addlinespace[3pt]
+		Dependent units in statistics & Tests and intervals treat dependent results as independent & Independent replicates, corrected tests, and cluster resampling~\cite{dietterich1998tests,nadeau2003inference,field2007clustered} & \ref{sec:chap3Statistics}\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\subsection{Leakage Through Dependent Samples}
+\label{sec:chap2LeakDependent}
+\autoBookmark{subsec}{Leakage Through Dependent Samples}
+Roberts et al.~\cite{roberts2017crossvalidation} demonstrate that, for temporally, spatially, and hierarchically structured data, random cross-validation systematically overestimates predictive performance, and they recommend blocked partitions whose boundaries follow the dependence structure of the data. For serially dependent observations, h-block cross-validation removes a band of observations on either side of each test observation~\cite{burman1994hblock}, hv-block cross-validation extends the idea to consistent model selection~\cite{racine2000hvblock}, and blocked schemes give more reliable error estimates for time-series predictors than random partitioning~\cite{bergmeir2012timeseries}. When several samples are drawn from one subject, the split must be made by subject rather than by record: in clinical sensor data, record-wise cross-validation substantially overestimates the accuracy that subject-wise cross-validation measures~\cite{saeb2017usecase}, and the apparent benefit of overlapping windows in human activity recognition has been traced to evaluation schemes that do not keep the windows of one subject together~\cite{dehghani2019windows}. These findings transfer directly to DAS: overlapping windows are serially dependent observations, so a gap of at least one window length between training and test windows plays the role of the removed band, and a recording session plays the role of the clinical subject.
+
+\subsection{Leakage Through the Modelling Pipeline}
+\label{sec:chap2LeakPipeline}
+\autoBookmark{subsec}{Leakage Through the Modelling Pipeline}
+Leakage also arises when a fitted component of the pipeline is exposed to data that are later used for evaluation. Feature selection performed on the full dataset before cross-validation severely underestimates the error rate, and an unbiased estimate requires selection to be repeated within every training fold~\cite{ambroise2002selection}. Using cross-validation both to tune a model and to estimate its error introduces a comparable optimistic bias~\cite{varma2006bias}, selecting among many configurations on the data used to report performance overfits the selection criterion~\cite{cawley2010overfitting}, and oversampling before partitioning places synthetic samples derived from evaluation instances in the training data~\cite{santos2018imbalanced}. The common remedy is to treat every data-dependent operation, including scaling, feature selection, and resampling, as part of the model, fitting it on training data alone and applying it unchanged to evaluation data~\cite{kapoor2023leakage}.
+
+\subsection{Leakage into Statistical Comparison}
+\label{sec:chap2LeakStatistics}
+\autoBookmark{subsec}{Leakage into Statistical Comparison}
+The statistics used to compare methods assume that the units over which they are computed are independent. Dietterich~\cite{dietterich1998tests} showed that several widely used tests for comparing classifiers, including the resampled paired $t$-test, have an elevated Type~I error because their samples share data, and Nadeau and Bengio~\cite{nadeau2003inference} showed that overlapping training sets in repeated resampling cause the variance of the estimated generalisation error to be underestimated. For several classifiers across several datasets, Dem\v{s}ar~\cite{demsar2006statistical} recommends the Friedman test with post-hoc Nemenyi analysis, with the datasets as independent blocks, together with step-down procedures such as Holm's for pairwise comparisons~\cite{holm1979simple}. Where observations are clustered, as windows are within recordings, bootstrap resampling should operate on whole clusters~\cite{field2007clustered}.
+
+\subsection{Leakage in Published DAS Benchmarks}
+\label{sec:chap2LeakDAS}
+\autoBookmark{subsec}{Leakage in Published DAS Benchmarks}
+In DAS, the dependence that makes these controls necessary is physical rather than incidental: overlapping windows share raw interrogator samples, and all samples of a recording session share its fibre state, coupling, interrogator configuration, and ambient conditions~\cite{tomasov2025dataset,caoxin2023opendataset}. Cao et al.~\cite{caoxin2023opendataset} release a fixed $8{:}2$ partition of $15{,}419$ pre-segmented records, and Tomasov et al.~\cite{tomasov2025perimeter} slide an $8{,}192$-sample window with a 256-sample stride, a $96.9\%$ overlap, and evaluate with random 10-fold cross-validation; neither protocol keeps the samples of one recording on one side of the partition. Later studies adopt partial controls: Dione et al.~\cite{dione2025intrusion} fit their scaler on training folds only, and Jeong et al.~\cite{jeong2026s2dygnn} use a chronological split with a five-window guard band that removes window overlap at the boundary but still places segments of every recording on both sides. No study in Table~\ref{tab:relatedworks} groups its partition by recording, session, or acquisition date, and none reports verifying disjointness at the level of raw measurements. A study that evaluates only within its own acquisition campaign also characterises performance at a site already represented in training rather than at a new site. The problem is methodological rather than algorithmic: it requires partitioning that respects the dependence structure, verification that the partition achieves what it claims, and reporting that states which protocol produced which result.
+
+\subsection{Evaluation as a Software Engineering Concern}
+\label{sec:chap2LeakSoftware}
+\autoBookmark{subsec}{Evaluation as a Software Engineering Concern}
+Software-engineering research on machine-learning systems offers a means of making such verification routine. Sculley et al.~\cite{sculley2015debt} describe how data dependencies and pipeline complexity accumulate as hidden technical debt, Breck et al.~\cite{breck2017mltest} propose concrete tests for the data, model, and infrastructure of a production system, and the NeurIPS reproducibility programme requires published claims to be accompanied by code and a checklist~\cite{pineau2021reproducibility}. The common principle is that a property of a machine-learning system should be tested rather than asserted, whereas in DAS event classification the validity of an evaluation is usually stated in a sentence of prose, if at all. This thesis implements its leakage controls as assertions within the pipeline (\refss{sec:chap3Partitioning}), which converts a protocol description into a property that a reader can verify.
+
+\section{Comparative Analysis of Related Works}
+\label{sec:chap2RelatedWorks}
+\autoBookmark{sec}{Comparative Analysis of Related Works}
+This section compares twelve DAS event-classification studies in three tables rather than describing them again: by taxonomy, representation, model, and protocol; by the feature domains that their representations cover; and against the criteria of \refss{sec:chap2Criteria}. The twelve form a purposive rather than a systematic sample. Each classifies events in DAS or $\Phi$-OTDR data and reports its input representation, classifier, accuracy, and evaluation protocol in enough detail to be tabulated, and each either reports results on one of the two public datasets of this thesis (six studies, including the two that published the CNN baselines and the three that proposed the recent baselines of \refss{sec:chap3Baselines}) or applies a distinct feature representation to DAS events on its own data (six studies, 2021--2025). The set therefore covers the representations and protocols against which the pipeline is positioned without exhausting the literature, which is surveyed more widely by Shahabudin et al.~\cite{shahabudin2025review}, and the coverage findings below are stated for these twelve studies.
+
+\subsection{Comparison of Existing DAS Event Classification Studies}
+\label{sec:chap2RWStudies}
+\autoBookmark{subsec}{Comparison of Existing DAS Event Classification Studies}
+Table~\ref{tab:relatedworks} records, for each study, the event taxonomy, feature representation, model, reported accuracy, evaluation protocol, and whether leakage was controlled. Because the protocols, datasets, and taxonomies differ, the reported accuracies provide context rather than a ranking, and this thesis draws no comparison between them. High accuracies are most often reported for tasks with few, well-separated classes, and the strongest recent results on the nine-class campus benchmark are obtained by high-capacity transformer and graph models evaluated under random or chronological partitions of overlapping windows.
+
+\begin{sidewaystable}
+\centering
+\caption[Summary of related works on DAS event classification]{Summary of related works on DAS event classification, with the feature representation and evaluation protocol of each study.}
+\label{tab:relatedworks}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{3.7cm} >{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}p{3.4cm} >{\raggedright\arraybackslash}p{3.7cm}@{}}
+\toprule
+\textbf{Study (Year)} & \textbf{Dataset (labels)} & \textbf{Feature representation} & \textbf{Model and reported accuracy} & \textbf{Evaluation protocol} & \textbf{Leakage control}\\
+\midrule
+Bublin (2021)~\cite{bublin2021event} & Own; 2 (excavator vs.\ none) & FFT; RMS windows; Sobel image features & kNN 99.96\%, RF 99.95\%, CNN 99.91\% & Random split & Not reported\\
+Cao et al.\ (2023)~\cite{caoxin2023opendataset} & Cao; 6 & 16 handcrafted statistical/spectral (1D); raw time--space matrices (2D) & SVM, CNN & Random 8:2 over pre-segmented records & No; 423 of 441 sessions contribute to both folders\\
+Tomasov et al.\ (2023)~\cite{tomasov2023enhancing} & Tomasov; 7 & Hann window; oversampled DFT; band-limited power (50--500\,Hz) & CNN, 91.4\% & Random 8:2 over pre-segmented records & No\\
+Han et al.\ (2024)~\cite{han2024intrusion} & Own; 2 (intrusion, impulsive events) & HPF, STFT, mel spectrogram, MFCC & ConvNets, ViT, RF; 95\% & Random split & Not reported\\
+Min et al.\ (2024)~\cite{min2024vehicle} & Own; 2 (vehicle vs.\ noise) & Low-pass, FK/FX/dip filters, scaling & SVM (RBF); 80\% & Random split & Not reported\\
+Shen et al.\ (2024)~\cite{shen2024abnormal} & Own; 2 (human vs.\ natural) & 16-D time statistics reduced to 6-D & ConvLSTM encoder + XGBoost; 99.1\% & Random split & Not reported\\
+Kozmin et al.\ (2025)~\cite{kozmin2025wavelet} & Own; 3 (digging, footsteps, noise) & WPD features; PCA & Logistic regression + ResNet CNN; 98\% & Random split & Not reported\\
+Shi \& Zong (2025)~\cite{shi2025benchmarking} & Own; 4 & CSDM phase maps; VAE compression & ResNet 95.8\%, MLP 95.3\%, others & Random split & Not reported\\
+Tomasov et al.\ (2025)~\cite{tomasov2025perimeter} & Tomasov; 9 & FFT, RDFT, DWT, MFCC & 1D CNN, XGBoost; MFCC 85.61\%, RDFT 85.47\% & Random 10-fold CV, 80/10/10, 8{,}192-sample windows at 256-sample stride (96.9\% overlap) & No; 100\% of test windows share raw samples with training (\refs{sec:resLeakage})\\
+Dione et al.\ (2025)~\cite{dione2025intrusion} & Tomasov; 9. Cao; 6 & Multi-domain fusion (MFCC, RDFT, DWT) & DASViT1D; 93.5\% & Fixed 80/10/10 into ``non-overlapping subsets'' & Partial; scaler fitted on training folds only, window and recording overlap not addressed\\
+Jeong et al.\ (2026)~\cite{jeong2026s2dygnn} & Tomasov; 9. Cao; 6 & STFT spectrograms; 2D frequency--time CNN features & S2-DyGNN; 94.0\% (GAT 81.2\%, GCN 85.3\%) & Chronological 80/10/10 with a 5-window guard band & Windows yes, recordings no; split is chronological within the stream, not grouped by recording\\
+Dione et al.\ (2026)~\cite{dione2026dastatformer} & Tomasov; 9. Cao; 6 & 24 analysis-of-variance statistical features per channel & DAStatFormer; 99.93\% (Tomasov), 99.48\% (Cao) & Stratified random 80/20 per class & No; no grouping by recording\\
+\midrule
+\textbf{This study} & Tomasov; 9 (primary). Cao; 6 (evaluation) & Named descriptors from the time, frequency, time--frequency, and spatial domains & Lightweight linear, single-tree, and tree-ensemble classifiers; CNN, graph, and transformer baselines on identical partitions & Blocked segments with guard bands (Tomasov); session-grouped (Cao) & Yes; verified programmatically before training\\
+\bottomrule
+\end{tabular}
+\end{sidewaystable}
+
+\subsection{Feature-Domain Coverage}
+\label{sec:chap2RWCoverage}
+\autoBookmark{subsec}{Feature-Domain Coverage}
+Table~\ref{tab:feature-domain-coverage} compares the feature-domain coverage of the same studies. A check mark indicates that the study explicitly uses an input representation or engineered descriptor from that domain, assigned by the domain in which it is computed. A representation counts towards the time domain when it is derived from the amplitude sequence without a spectral transform, such as moments, RMS values, envelopes, or the waveform itself; towards the frequency domain when it is derived from one spectrum of the window, such as Fourier or DFT magnitudes, band powers, or cross-spectral maps; and towards the time--frequency domain when it retains both a time and a frequency index, such as STFT and mel spectrograms, MFCC sequences, and wavelet or wavelet-packet coefficients. For the spatial column, only methods that retain or derive information across DAS channels or from a space--time representation are counted. A representation that spans two domains, such as a cross-spectral map over channels, is counted in both, and conditioning steps such as windowing and band-pass filtering are not counted.
+
+\begin{table}[!htbp]
+\centering
+\caption{Feature-domain coverage in related DAS event-classification studies.}
+\label{tab:feature-domain-coverage}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.0cm} >{\centering\arraybackslash}p{1.8cm} >{\centering\arraybackslash}p{2.1cm} >{\centering\arraybackslash}p{2.4cm} >{\centering\arraybackslash}p{3.0cm}@{}}
+\toprule
+\textbf{Author (Year)} & \textbf{Time domain} & \textbf{Frequency domain} & \textbf{Time--frequency domain} & \textbf{Spatial/spatio-temporal domain}\\
+\midrule
+Bublin (2021)~\cite{bublin2021event} & $\checkmark$ & $\checkmark$ & $\times$ & $\checkmark$\\
+Cao et al.\ (2023)~\cite{caoxin2023opendataset} & $\checkmark$ & $\checkmark$ & $\times$ & $\checkmark$\\
+Tomasov et al.\ (2023)~\cite{tomasov2023enhancing} & $\times$ & $\checkmark$ & $\times$ & $\times$\\
+Han et al.\ (2024)~\cite{han2024intrusion} & $\checkmark$ & $\times$ & $\checkmark$ & $\checkmark$\\
+Min et al.\ (2024)~\cite{min2024vehicle} & $\checkmark$ & $\checkmark$ & $\times$ & $\checkmark$\\
+Shen et al.\ (2024)~\cite{shen2024abnormal} & $\checkmark$ & $\times$ & $\times$ & $\checkmark$\\
+Kozmin et al.\ (2025)~\cite{kozmin2025wavelet} & $\times$ & $\times$ & $\checkmark$ & $\checkmark$\\
+Shi \& Zong (2025)~\cite{shi2025benchmarking} & $\times$ & $\checkmark$ & $\times$ & $\checkmark$\\
+Tomasov et al.\ (2025)~\cite{tomasov2025perimeter} & $\times$ & $\checkmark$ & $\checkmark$ & $\times$\\
+Dione et al.\ (2025)~\cite{dione2025intrusion} & $\times$ & $\checkmark$ & $\checkmark$ & $\times$\\
+Jeong et al.\ (2026)~\cite{jeong2026s2dygnn} & $\times$ & $\times$ & $\checkmark$ & $\checkmark$\\
+Dione et al.\ (2026)~\cite{dione2026dastatformer} & $\checkmark$ & $\times$ & $\times$ & $\checkmark$\\
+\midrule
+\textbf{Proposed pipeline} & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two tables answer the literature part of RQ1. Four families of representation recur: statistical and energy descriptors of the waveform, such as the 16 handcrafted statistics of Cao et al., the time-domain statistics of Shen et al., the RMS windows of Bublin, and the 24 statistics per channel of DAStatFormer; spectral representations, such as Fourier magnitudes, the RDFT, band-limited power, and cross-spectral phase maps; time--frequency representations, such as STFT and mel spectrograms, MFCCs, and discrete and packet wavelet transforms; and spatial information, entered as raw time--space matrices, image features of the distance--time map, spatial filters, or a graph over channels. Their combinations are limited. Four studies cover three domains (Bublin, Cao et al., Han et al., and Min et al.), seven cover two, and Tomasov et al.\ (2023) cover one; no study covers all four. Three of the four studies with three domains omit the time--frequency domain, and the fourth, Han et al., omits the frequency domain. Dione et al.\ (2025) are the closest comparison to this thesis, because DASViT1D fuses MFCC, RDFT, and DWT representations of the same window on the same benchmark, but that fusion covers only the frequency and time--frequency domains, as does the multi-representation study of Tomasov et al.\ (2025).
+
+\subsection{Comparison Against Derived Solution Criteria}
+\label{sec:chap2RWCriteria}
+\autoBookmark{subsec}{Comparison Against Derived Solution Criteria}
+Table~\ref{tab:position} compares the twelve studies against the criteria of \refss{sec:chap2Criteria} by counting the studies that possess properties established from the studies themselves; coverage of the feature domains is listed under effectiveness, because a classifier can separate events only on the properties that its descriptors measure. The rows record design characteristics, not measurements: covering four domains or reducing the feature set is a means to effectiveness or interpretability rather than evidence of either, and the corresponding measurements for this thesis are reported in Chapter~\ref{chap:ResultsAndDiscussion}. Lightness occupies a single uncounted row, because the papers report cost too inconsistently to be compared property by property, and interpretability is represented only through the reduction of the feature set, because most of the reviewed models learn their representation or project their descriptors before classification, so their decisions cannot be traced to named inputs.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Properties of the reviewed studies by selection criterion]{Properties of the twelve reviewed studies, grouped by the selection criterion to which each property relates.}
+	\label{tab:position}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{1.2}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.2cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.0cm}@{}}
+		\toprule
+		\textbf{Criterion} & \textbf{Property} & \textbf{Studies with it}\\
+		\midrule
+		Effectiveness & Evaluation on a taxonomy of six or more event classes & 6 of 12\\
+		 & Descriptors from all four feature domains & 0 of 12\\
+		\addlinespace[3pt]
+		Lightness & Model size, training time with its hardware, and processing time per window reported together & Not counted; reported inconsistently\\
+		\addlinespace[3pt]
+		Lightness and interpretability & Descriptors reduced by consensus across selector families & 0 of 12\\
+		\addlinespace[3pt]
+		Robustness & Evaluation on more than one sensing system & 3 of 12\\
+		 & Fitted model tested on unseen recordings or acquisition campaigns & 0 of 12\\
+		 & Fitted model tested on a second sensing system & 0 of 12\\
+		\addlinespace[3pt]
+		Reproducibility & Results reported on a public benchmark (Cao, or the nine-class Tomasov release) & 5 of 12\\
+		\addlinespace[3pt]
+		Evaluative validity & Partition grouped by recording, session, or acquisition date & 0 of 12\\
+		 & Guard band between training and test windows & 1 of 12\\
+		 & Disjointness verified at the level of raw measurements & 0 of 12\\
+		 & Effect of the protocol isolated by changing only the partition & 0 of 12\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+Read by criterion, the table shows an uneven literature. Effectiveness is well documented, and half of the studies address taxonomies of six or more classes, but the representations behind those results never span all four domains. Robustness has been examined only by evaluating a method on a second dataset, never by applying a fitted model to recordings, acquisition campaigns, or sensing systems that it has not seen. Evaluative validity is the least satisfied criterion: no study groups its partition by recording, session, or date, one separates training and test windows with a guard band, and none verifies its partition or isolates the effect of its protocol. Since every reported accuracy rests on its protocol, this last observation qualifies all the others.
+
+\section{Research Gaps and Justification of the Proposed Approach}
+\label{sec:chap2ResearchGap}
+\autoBookmark{sec}{Research Gaps and Justification of the Proposed Approach}
+The comparison locates three research gaps, in the representation of DAS events, in the construction of a lightweight pipeline, and in evaluation. Each subsection below states what the literature has established, the evidence of its limitations, what remains unresolved, and the research direction that follows, and \refss{sec:chap2Synthesis} then justifies the approach adopted in this thesis.
+
+\subsection{Feature Representation Gap}
+\label{sec:chap2GapRepresentation}
+\autoBookmark{subsec}{Feature Representation Gap}
+Descriptors from different signal domains capture complementary aspects of an event (\refss{sec:chap2FeatureExtraction}), fusing complementary features of one vibration signal is established in machine-fault diagnosis (\refss{sec:chap2FeatureFusion}), and DAS research has moved towards multi-domain feature sets. Yet of the twelve reviewed studies, seven use two domains, four use three, and one uses a single domain, and none integrates time, frequency, time--frequency, and spatial descriptors (Table~\ref{tab:feature-domain-coverage}); the closest multi-representation study on the campus benchmark, DASViT1D, fuses frequency and time--frequency inputs only~\cite{dione2025intrusion}. Because the contribution of each domain has not been measured on the same data, it is not known how much each domain adds when it is combined with the others, and coverage alone cannot show whether a fourth domain adds anything. The research direction is a representation that spans all four domains and whose contribution is measured domain by domain and in combination, on more than one dataset. This gap motivates RQ1.
+
+\subsection{Lightweight Pipeline Gap}
+\label{sec:chap2GapPipeline}
+\autoBookmark{subsec}{Lightweight Pipeline Gap}
+Each component of a lightweight feature pipeline has precedents in the reviewed work: DASViT1D fuses several representations of a window~\cite{dione2025intrusion}, Shen et al.\ reduce sixteen time-domain statistics to six and address imbalanced data~\cite{shen2024abnormal}, Kozmin et al.\ compress wavelet-packet features by PCA~\cite{kozmin2025wavelet}, and the disagreement between selectors motivates consensus selection (\refss{sec:chap2FeatureSelection}). These components have not, however, been combined in a single DAS pipeline and evaluated one by one. None of the twelve studies reduces its descriptors by agreement among several selection criteria (Table~\ref{tab:position}), and none reports how selection changes the cost of a pipeline through its feature count, extraction cost, training time, and model size. Cost itself is reported incompletely, usually as the inference time of the classifier alone, so the properties that make a DAS classifier lightweight have been asserted rather than measured. The research direction is a pipeline that integrates multi-domain fusion, consensus selection, and imbalance handling confined to the training data, and that measures both the contribution and the cost of each component. This gap motivates RQ2.
+
+\subsection{Evaluation Gap}
+\label{sec:chap2GapEvaluation}
+\autoBookmark{subsec}{Evaluation Gap}
+The general literature on leakage prescribes controls for dependent samples, for the fitting of pipeline components, and for the statistical comparison of methods (\refs{sec:chap2Leakage}), and in DAS data the dependence that makes these controls necessary is physical. The reviewed studies have not adopted them: none groups its partition by recording, session, or acquisition date, only one separates training and test windows with a guard band, and none verifies disjointness at the level of raw measurements or isolates the effect of its protocol (Table~\ref{tab:position}). Because protocol leakage confounds the merit of a model with the leniency of its partition, the published figures cannot be compared with one another, and two questions remain open: how lightweight feature pipelines compare with recent deep architectures when both are trained on identical, leakage-controlled partitions and measured on the same hardware, and whether fitted models generalise to unseen recordings, acquisition campaigns, or a second sensing system. The research direction is an evaluation in which the pipeline and published deep models share verified, group-aware partitions, and in which performance, generalisation, and cost are measured in the same way for every model. This gap motivates RQ3.
+
+\subsection{Synthesis and Selection of the Proposed Approach}
+\label{sec:chap2Synthesis}
+\autoBookmark{subsec}{Synthesis and Selection of the Proposed Approach}
+The three gaps define what the approach of this thesis must deliver, and the comparison of approaches in \refss{sec:chap2ApproachComparison} constrains how it can deliver it (Table~\ref{tab:approach_selection}). The learning paradigm is the decision on which the others depend. Deep models lead on reported accuracy, but those accuracies were obtained under the protocols that the evaluation gap calls into question, and the models fare worse on lightness and interpretability. Feature-based classical models are better placed on those two criteria, because their models are small and their inputs named, although the cost of extracting their descriptors must still be measured; their effectiveness is bounded by the representation, which is where the representation gap lies. The thesis therefore adopts a feature-based pipeline as its artefact and treats published deep models as comparators, so that the trade-off between the two profiles is measured rather than assumed. Chapter~\ref{chap:methodology} formalises the criteria of \refss{sec:chap2Criteria} as measurable design targets and implements each decision of Table~\ref{tab:approach_selection}. No claim of superiority over the studies in Table~\ref{tab:relatedworks} under their own protocols is made; the comparisons of this thesis are confined to models trained and tested on identical partitions.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Design decisions of the proposed approach]{Design decisions of the proposed approach, the alternatives in the literature, and the evidence for each selection.}
+	\label{tab:approach_selection}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{1.2}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+		\toprule
+		\textbf{Decision} & \textbf{Alternatives in the literature} & \textbf{Selected approach} & \textbf{Basis}\\
+		\midrule
+		Learning paradigm & End-to-end convolutional, recurrent, transformer, and graph models & Feature-based classical ML, with published deep models as comparators & Lightness and interpretability; trade-off measured on identical partitions (\ref{sec:chap2ApproachComparison}); RQ3\\
+		\addlinespace[3pt]
+		Representation & Descriptors from one to three domains & Named descriptors from all four domains, fused by concatenation & Complementary domains (\ref{sec:chap2FeatureExtraction}, \ref{sec:chap2FeatureFusion}); RQ1\\
+		\addlinespace[3pt]
+		Feature reduction & No reduction, PCA, or a single selector & Consensus of selectors from the filter, wrapper, embedded, and attribution families & Disagreement between selectors; traceable retention; control of cost (\ref{sec:chap2FeatureSelection}, \ref{sec:chap2ProcessingCost}); RQ2\\
+		\addlinespace[3pt]
+		Class imbalance & Class weighting, undersampling, and SMOTE variants & Strategies compared on validation data and applied to training data only & Dataset-dependent optimum; leakage through resampling (\ref{sec:chap2ClassImbalance}, \ref{sec:chap2LeakPipeline}); RQ2\\
+		\addlinespace[3pt]
+		Classifier & SVM, $k$-nearest neighbours, linear models, single trees, and tree ensembles & Linear, single-tree, and tree-ensemble classifiers compared on validation data & Low inference cost; strength of tree ensembles on tabular features; exact attributions for trees (\ref{sec:chap2AIMLDL}, \ref{sec:chap2Classifiers}); RQ2\\
+		\addlinespace[3pt]
+		Evaluation protocol & Random or chronological splits of windows & Group-aware partitions verified in code and shared by every model & Evaluative validity (\ref{sec:chap2Leakage}); RQ3\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\section{Chapter Summary}
+\label{sec:chap2Summary}
+\autoBookmark{sec}{Chapter Summary}
+This chapter began with the sensing principle, signal characteristics, and processing of DAS, the challenges of event classification, and the requirements of deployment, and derived from them six criteria for a classification approach. It then reviewed classical machine learning, deep learning, and graph-based approaches, the stages of a feature-based pipeline, and the evaluation protocols on which published results depend, and compared twelve DAS studies against the criteria. The comparison identified gaps in feature representation, in the construction of a lightweight pipeline, and in evaluation, and it supported a feature-based pipeline with four-domain descriptors, consensus selection, imbalance handling within the training data, and group-aware evaluation. Chapter~\ref{chap:methodology} converts the criteria into measurable design targets and describes the design, implementation, and evaluation of that pipeline.

@@ -1,0 +1,173 @@
+\section{Overview}%
+\label{sec:chap5Overview}
+\autoBookmark{sec}{Overview}
+This chapter concludes the DSRM cycle. It revisits each research objective against the mapping of Table~\ref{tab:dsrm_mapping}, states the contributions of the work with the evidence for each, presents the limitations, and identifies directions for future work, stating each conclusion with the scope within which it holds.
+
+\section{Revisiting the Research Objectives}
+\label{sec:chap5Objectives}
+\autoBookmark{sec}{Revisiting the Research Objectives}
+An objective is regarded as achieved when the analysis, design, or evaluation that it specifies was carried out as planned and the corresponding research question can be answered from the results, whether or not the answer is the one anticipated.
+
+\subsection{RO1: Feature Representations for DAS Event Classification}
+\label{sec:chap5RO1}
+\autoBookmark{subsec}{RO1: Feature Representations for DAS Event Classification}
+The review of Chapter~\ref{chap:LR} found four families of representation in earlier studies, covered incompletely: of the twelve studies, four use three domains, seven use two, one uses a single domain, and none combines all four (Table~\ref{tab:feature-domain-coverage}). The experiments then measured each domain alone and in combination (Table~\ref{tab:domain_comparison}). Fusion exceeded the best single domain by $6.22$ macro-$F_1$ points on Tomasov and $5.84$ on Cao. The strongest single domain was the spatial domain on Tomasov and the time--frequency domain on Cao, so the two datasets ranked the five feature sets only moderately alike ($\rho = 0.50$), and the strength of the spatial domain on Tomasov is partly a property of the recordings rather than of the events (\refss{sec:resDiscRecording}). H1 is supported: fusion attained a higher test macro-$F_1$ than the best single domain on both datasets, as it also did in the first run (\refss{sec:chap5LimResidue}). RO1 is achieved: the representations used in earlier work were analysed, the gap in their coverage was identified, and the contribution of each domain was measured on two datasets.
+
+\subsection{RO2: Development of the Lightweight Multi-Domain Pipeline}
+\label{sec:chap5RO2}
+\autoBookmark{subsec}{RO2: Development of the Lightweight Multi-Domain Pipeline}
+The pipeline was developed on the Tomasov dataset and applied unchanged to the Cao dataset. It combines a stateless three-stage preprocessing chain, $1{,}002$ named descriptors from four domains fused with a domain prefix on every name, consensus selection by eight methods, class balancing within the training data, and seven classifiers that train and predict on CPU cores, and the names, definitions, and code of its descriptors are linked (Table~\ref{tab:traceability}). It is lightweight in the sense of \refs{sec:ResearchBackground}. On the Jetson AGX Orin, the selected configurations train in $4{,}286$ and $42$\,s on CPU cores, classify a window in $0.05$ and $0.06$\,ms, and process a window, including feature extraction, within the window-arrival interval on two cores and one core (Tables~\ref{tab:efficiency} and~\ref{tab:footprint}). Unanimous consensus kept 67 and 82 descriptors, $6.7\%$ and $8.2\%$ of the set (Table~\ref{tab:consensus}).
+
+Three findings qualify this result. Consensus selection costs $2.89$ macro-$F_1$ points on Tomasov and $0.79$ on Cao, so on Tomasov an intermediate operating point on the reduction curve remains preferable when accuracy matters most. Selection neither reduces the size of the fitted model, which is set by its trees and leaves, nor yet shortens feature extraction. And the expected advantage of cost-sensitive weighting was not supported: over independent held-out acquisitions, undersampling exceeded class weighting on Tomasov, and on Cao the strategies differed by at most $0.74$ accuracy points. The selected learners are best regarded as representatives of a gradient-boosting tier whose three members lie within $0.64$ and $0.43$ macro-$F_1$ points of one another. H2 is therefore partly supported: the components were combined in a pipeline that trains and predicts on CPU cores, and consensus selection reduced its input dimensionality by more than $90\%$ and its training time, at a cost of $0.79$ macro-$F_1$ points on Cao, within the one point anticipated, but of $2.89$ points on Tomasov, beyond it. Lightness is thus demonstrated for the learning stage, in CPU-only training and prediction, sub-millisecond classification, and a training cost that selection reduces, but not for the deployed model, which is larger than the graph networks, nor for the complete pipeline, which feature extraction makes slower per window than the graph networks; streaming operation was not evaluated. RO2 is achieved, with these qualifications reported as measured.
+
+\subsection{RO3: Evaluation of the Lightweight Multi-Domain Pipeline}
+\label{sec:chap5RO3}
+\autoBookmark{subsec}{RO3: Evaluation of the Lightweight Multi-Domain Pipeline}
+The group-aware partitions reduced the shared samples and sessions of the released protocols to zero, as asserted in code before any model was trained. On these partitions the selected configurations attained $80.52\%$ accuracy and $76.34$ macro-$F_1$ on Tomasov and $98.50\%$ and $98.18$ on Cao. They led the CNN published with each dataset by $10.79$ and $7.30$ macro-$F_1$ points, and the Tomasov reconstruction exceeds its own published figure under the original protocol, so it is not a weakened comparator. The pipeline was more accurate than all five recent architectures, by $1.69$ points on Tomasov and $0.55$ on Cao over the strongest, and it led all of them in macro-$F_1$ except the single Jetson run of S2-DyGNN on Tomasov, a run above all four seeds of the same network retrained later (\refss{sec:resSOTA}). On new data the results are weaker: accuracy averaged $53.81\%$ on unseen recordings of four Tomasov classes and fell from $98.50\%$ to $85.98\%$ on unseen Cao acquisition dates, a model trained on one system performed below chance on the other, and five repeated partitions gave a Tomasov standard deviation of $3.22$ macro-$F_1$ points. H3a is supported with qualifications: on identical partitions the pipeline exceeded the published CNNs and matched or exceeded the recent architectures without a GPU, the one S2-DyGNN run that leads it on macro-$F_1$ lying within the run-to-run variation of that network; the pipeline is, however, larger than the graph networks and the Cao CNN, slower per window because feature extraction dominates its processing time, and a fitted model does not transfer between systems. H3b is supported where windows overlap: changing only the partition raised Tomasov accuracy by up to $26.27$ points for the published CNN, by $6.48$ to $18.38$ points for the recent architectures, and by $4.95$ points for the pipeline, whereas on Cao, whose records do not overlap, it changed the accuracy of the networks by $-6.24$ to $+2.03$ points with no consistent direction. RO3 is achieved: the comparisons and measurements were made as planned, and the limits of generalisation are reported as found.
+
+\section{Contributions to Knowledge}
+\label{sec:chap5Contributions}
+\autoBookmark{sec}{Contributions to Knowledge}
+The thesis makes the three contributions C1 to C3 stated in \refs{sec:ThesisContribution}. The novelty lies in the feature engineering of C2 rather than in a new learning algorithm, since gradient boosting, wavelet descriptors, consensus voting, and resampling are all established. In the framework of Gregor and Hevner~\cite{gregor2013positioning}, the pipeline is an improvement, a new solution assembled from established components to a known problem, and the review and the evaluation add descriptive knowledge. Table~\ref{tab:novelty_evidence} lists each claim with the evidence for it.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Contributions of the thesis and the evidence for each]{Contributions of the thesis, the claim that each supports, and the measured evidence for each claim.}
+	\label{tab:novelty_evidence}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{1.2}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}X@{}}
+		\toprule
+		\textbf{Contribution} & \textbf{Claim} & \textbf{Evidence in this thesis}\\
+		\midrule
+		C1. Review of feature representations & The twelve reviewed studies cover at most three of the four feature domains & None of twelve studies covers all four domains; four cover three, seven cover two, one covers one; DASViT1D, the closest multi-representation study, covers frequency and time--frequency only (Table~\ref{tab:feature-domain-coverage}).\\
+		\addlinespace[3pt]
+		C2. Lightweight multi-domain pipeline: novelty & Combining four domains improves on any single domain & Fusion exceeds the best single domain by $6.22$ (Tomasov) and $5.84$ (Cao) macro-$F_1$ points (Table~\ref{tab:domain_comparison}).\\
+		\addlinespace[3pt]
+		C2. Lightweight multi-domain pipeline: lightweight & The learning stage needs no GPU and little storage & CPU training in $41$--$1{,}357$\,s for LightGBM and $4{,}286$\,s for the XGBoost selected on Tomasov ($8$--$63$\,s with consensus selection), classification in $0.05$--$0.17$\,ms per window, LightGBM parameter footprints of $0.83$--$3.42$\,MB ($8.5$--$32.8$\,MB as native files), and total processing within the arrival interval on one or two cores (Tables~\ref{tab:efficiency} and~\ref{tab:footprint}).\\
+		\addlinespace[3pt]
+		C2. Lightweight multi-domain pipeline: interpretability & Decisions can be checked against named, defined descriptors & Domain prefixes allowed the confound to be located; definitions exposed descriptors that should be constant among the most used ones, which led to the residue and its correction; the twelve features selected on both systems have a physical reading (\refss{sec:resWhiteBox}; Table~\ref{tab:traceability}).\\
+		\addlinespace[3pt]
+		C3. Evaluation against deep learning models & On identical partitions, the pipeline is more accurate than the published CNNs and five recent architectures & Leads of $10.79$ and $7.30$ macro-$F_1$ points over the published CNNs and of $1.69$ and $0.55$ accuracy points over the strongest recent architecture; one Jetson run of S2-DyGNN leads on Tomasov macro-$F_1$, within the run-to-run variation of that network (Tables~\ref{tab:cnn_comparison} and~\ref{tab:sota}; \refss{sec:resSOTA}).\\
+		\addlinespace[3pt]
+		C3. Evaluation on new data & Performance holds only partly beyond represented recordings & $53.81\%$ on unseen Tomasov recordings, $85.98\%$ on unseen Cao dates, and below-chance transfer of a fitted model between systems (Tables~\ref{tab:generalisation} and~\ref{tab:transfer}).\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+The evaluation also produced six findings with consequences beyond this thesis. First, the evaluation protocol, and not the architecture alone, governs the headline results on the Tomasov benchmark: changing only the partition altered the accuracy of a fixed model by $26.27$ points and that of five recent architectures by $6.48$ to $18.38$ points, so such accuracies should not be read as model rankings. Second, leakage inflated minority-class performance while the representation remained the limiting factor, as the fall of \emph{openclose} from an $F_1$ of $0.72$ to $0.263$ showed. Third, a feature set can be informative and confounded at the same time, as the spatial domain was. Fourth, statistics must be computed over independent acquisitions, since the Friedman test over dependent blocks returned a near-maximal statistic and window-level intervals understated the uncertainty by an order of magnitude. Fifth, a method can generalise across sensing systems although a fitted model does not. Sixth, leakage can also occur below the partition: a numerical residue of about $10^{-14}$ inflated the Tomasov accuracy of the first run by ten points, so normalisation must be verified by an invariance audit as well as by partition checks.
+
+\section{Limitations}
+\label{sec:chap5Limitations}
+\autoBookmark{sec}{Limitations}
+The conclusions hold within limits, presented here as threats to validity. \refss{sec:chap5LimConfound} and \refss{sec:chap5LimResidue} concern internal validity, whether the measured performance reflects the event rather than the recording, and the second describes a threat that was found and corrected. \refss{sec:chap5LimMethod} concerns the strength of the comparisons, and \refss{sec:chap5LimScope} concerns external validity.
+
+\subsection{An Unresolvable Recording Confound in the Datasets}
+\label{sec:chap5LimConfound}
+\autoBookmark{subsec}{An Unresolvable Recording Confound in the Datasets}
+Because five Tomasov classes each originate from a single recording, recording identity and class identity are indistinguishable for these classes, and no partition can separate their effects. Two operating points are therefore reported, but a definitive attribution requires a dataset with several independent recordings per class. The Tomasov probe also rests on limited evidence, since only one class remains after degenerate cases are excluded, whereas five valid probes on Cao give stronger evidence of a dataset-wide campaign confound. The Tomasov labels were annotated manually on band-limited power maps, and their noise was not estimated.
+
+\subsection{A Numerical Residue in Amplitude Normalisation}
+\label{sec:chap5LimResidue}
+\autoBookmark{subsec}{A Numerical Residue in Amplitude Normalisation}
+The first run of this study divided by $\sigma_{\mathcal{H}} + \epsilon$, with the customary stabilising constant $\epsilon = 10^{-12}$. After that run had been completed, an invariance audit tested the feature code directly: each raw channel was multiplied by its own gain between $0.25$ and $4$, each raw sample was perturbed by about one part in $10^{12}$, and every descriptor was compared before and after the change. Per-channel z-scoring should render all $1{,}002$ descriptors invariant to such changes, but 33 were not: thirteen carried the raw amplitude of each channel through the constant, and the remainder followed floating-point rounding. For a channel $c$ with standard deviation $\sigma_c$, the energy of the normalised channel is
+\begin{equation}
+	E_c = \sum_{t=1}^{T} \tilde{X}_{c,t}^{2} = T\,\frac{\sigma_c^{2}}{(\sigma_c + \epsilon)^{2}} \approx T\left(1 - \frac{2\epsilon}{\sigma_c}\right)
+	\label{eq:residue}
+\end{equation}
+rather than exactly $T$, an imprint of approximately $10^{-14}$. This value is far below any physical scale and close to the limit of double-precision arithmetic~\cite{goldberg1991floating}, but a decision tree compares values rather than weighting them and can place a split between any two distinct numbers. The residue therefore reopened, in numerical form, the fingerprint of gain and coupling that normalisation is intended to close, and the partition checks could not detect it, since it involves no shared samples. The chain was therefore made exact (\refss{sec:chap3Normalisation}) and every result of the pipeline was computed again; Table~\ref{tab:residue_effect} compares the first run with the exact chain that Chapter~\ref{chap:ResultsAndDiscussion} reports.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Effect of the numerical residue on the results]{Effect of the numerical residue on the Tomasov and Cao datasets: the first run, with the constant in place, beside the same measurements with the chain made exact, as reported in Chapter~\ref{chap:ResultsAndDiscussion}.}
+	\label{tab:residue_effect}
+	\small
+	\setlength{\tabcolsep}{4pt}
+	\begin{tabular}{@{}lrr@{}}
+		\toprule
+		\textbf{Measure} & \textbf{First run} & \textbf{Exact chain}\\
+		\midrule
+		\multicolumn{3}{@{}l}{\textit{Tomasov}}\\[2pt]
+		Accuracy of the selected model (\%)                    & 90.71 & 80.52\\
+		Macro-$F_1$ of the selected model                      & 81.98 & 76.34\\
+		\emph{Openclose} $F_1$ of the selected model           & 0.044 & 0.263\\
+		Macro-$F_1$ without the spatial block                  & 62.13 & 62.07\\
+		Macro-$F_1$ lost on removing the spatial block         & 19.67 & 14.84\\
+		Spatial recording identification above chance (points) & 12.9  & 8.8\\
+		Leave-one-recording-out accuracy (\%)                  & 63.85 & 53.81\\
+		Macro-$F_1$ over five partitions (mean $\pm$ SD)       & $80.47 \pm 4.42$ & $73.04 \pm 3.22$\\
+		\midrule
+		\multicolumn{3}{@{}l}{\textit{Cao}}\\[2pt]
+		Accuracy of the selected model (\%)                    & 99.06 & 98.50\\
+		Macro-$F_1$ of the selected model                      & 98.90 & 98.18\\
+		Leave-one-date-out accuracy (\%)                       & 86.81 & 85.98\\
+		\midrule
+		\multicolumn{3}{@{}l}{\textit{Across the two systems}}\\[2pt]
+		Transfer accuracy, Cao to Tomasov (\%)                 & 14.41 & 15.76\\
+		Transfer accuracy, Tomasov to Cao (\%)                 & 19.12 & 20.25\\
+		Rank correlation of the feature domains ($\rho$)       & 0.90  & 0.50\\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+The effect is large on Tomasov and small on Cao. On Tomasov, removing the residue lowered accuracy by $10.19$ points and macro-$F_1$ by $5.64$, and the validation rule selected XGBoost rather than LightGBM, which is unsurprising given that the boosted learners cannot be distinguished (\refs{sec:resFinal}); on Cao the changes are below one point. About ten of the first run's Tomasov accuracy points were therefore attributable to the residue rather than to the events, and its lead over the strongest neural baseline, $11.88$ accuracy points, fell to the $1.69$ points of Chapter~\ref{chap:ResultsAndDiscussion}. Because the residue resided in the channel-energy descriptors, on which the first run's Tomasov model split most often, it had inflated the contribution of the spatial domain, its recording-identity margin, the agreement between the two systems, and cross-recording accuracy. The exact run also adopted the reproducible selection rules of \refss{sec:chap3FeatureSelection}. In the first run, mRMR scored only 400 features whereas the retention rule kept 501, so 101 of its votes were decided by tie-breaking; with every feature ranked, the unanimous subsets grew from 52 and 53 to 67 and 82 descriptors, and their cost in macro-$F_1$ fell from $8.39$ and $5.81$ to $2.89$ and $0.79$ points. The other conclusions of the first run survived the correction: no neural baseline, partition, or audit reads these features, so the protocol-attribution results stand; fusion exceeded the best single domain in both runs, by $6.26$ and $3.46$ macro-$F_1$ points in the first; \emph{openclose} remained below the best run of each graph model; and cross-system transfer remained below chance.
+
+\subsection{Methodological Scope}
+\label{sec:chap5LimMethod}
+\autoBookmark{subsec}{Methodological Scope}
+Several comparisons rest on single runs or on choices that were fixed rather than optimised. The CNNs and neural baselines of Chapter~\ref{chap:ResultsAndDiscussion} were each trained once with a single seed. Four of the recent networks were later retrained under four seeds on the workstation, which gave S2-DyGNN a range of $14.53$ macro-$F_1$ points (\refss{sec:resSOTA}), so on a class of 198 test windows the \emph{openclose} values of Table~\ref{tab:sota} show that the class carries signal that a channel-level model can exploit, not the performance that these models attain reliably; the CNNs and DASViT1D were not retrained, and the seeds were not repeated on the embedded board. The exact-chain pipeline and the baselines were also trained on different machines, which moved the accuracy of the first chain by at most $0.22$ points but that of the networks, run to run, by more. The classical learners share one hyperparameter configuration, which keeps their comparison fair but does not establish the best performance of each. The comparison of cost is also incomplete. The size of the exact-chain models was not recorded, and their times come from the first run's benchmark of the same learners and strategies; the classification time of the two published CNNs was not recorded; the total processing times of DASViT1D and DAStatFormer are lower bounds; model size counts stored parameters at 32 bits rather than the size of a deployed binary (the native LightGBM text file is about ten times larger); and the pipeline and the networks ran on different processors of one board, so the comparison is between deployment profiles rather than between algorithms on identical processors.
+
+The baselines are reconstructions. Details that a publication left unstated are recorded rather than tuned; because librosa could not be used on the embedded platform, the MFCC branch of DASViT1D uses a SciPy implementation that yields 980 values rather than $1{,}300$; and the RDFT redundancy factor of the Tomasov CNN was inferred from two stated quantities (Equation~\eqref{eq:rdft}), with only its RDFT front end evaluated. The re-cut partition used for protocol attribution reconstructs the published protocol rather than reproducing it, and single CNN runs on Tomasov vary by a few tenths with row ordering alone. The Cao sampling rate is nominal, the Cao CNN was not evaluated under leave-one-date-out, so the link between capacity and leakage is established for within-campaign evaluation only, and the verification code is written for the metadata of these two datasets.
+
+\subsection{Deployment Scope}
+\label{sec:chap5LimScope}
+\autoBookmark{subsec}{Deployment Scope}
+Within the scope of these datasets, a fitted model should be regarded as valid only for the acquisition campaign and the interrogator that produced its training data. Applying one pipeline to two datasets that differ in almost every respect shows that the method transfers, but the cross-system test shows that a fitted model does not, and that test covers only four approximately corresponding event types. Robustness to weather, seasonal variation, soil properties, burial depth, source direction relative to the fibre, and other interrogator hardware was not evaluated. The evaluation was also offline: the pipeline has not been connected to a live interrogator, its energy consumption was not measured, and the real-time budget of Table~\ref{tab:efficiency} concerns one stream of windows at one locus, whereas an interrogator reports $1{,}700$ loci. The decimated Tomasov test set does not reflect the prevalence of routine activity on a live fibre, where \emph{regular} would dominate and false alarms would weigh more. Finally, interpretability has not been tested with the operators who would act on the alerts.
+
+\section{Future Directions}
+\label{sec:chap5Future}
+\autoBookmark{sec}{Future Directions}
+The limitations indicate seven directions for future work, in order of expected value: the first three strengthen the evidence and make it reusable, the next two improve the model, and the last two move the artefact towards operational use.
+
+\subsection{Re-Baselining of the Benchmark}
+\label{sec:chap5FutureBaseline}
+\autoBookmark{subsec}{Re-Baselining of the Benchmark}
+The exact-chain models should be profiled on the embedded board, and the seed-level evaluation of \refss{sec:resSOTA} should be extended to the pipeline, the CNNs, and DASViT1D and repeated on the board, so that every cost refers to the configuration evaluated and per-class values, those of \emph{openclose} in particular, are reported with an interval rather than as a point estimate. The invariance audit should run as a standing check alongside the partition checks, so that a later change to the feature code cannot reopen the same pathway undetected.
+
+\subsection{Collection of a Multi-Recording Dataset}
+\label{sec:chap5FutureDataset}
+\autoBookmark{subsec}{Collection of a Multi-Recording Dataset}
+Repeating each event class across separate fibre sections, days, and coupling conditions would allow the recording confound to be resolved rather than merely measured, would permit leave-one-recording-out evaluation of the full taxonomy, and would allow the recording-identity probe to be applied to every class. This would be the most valuable new evidence for the benchmark, and the procedures of this thesis would apply to it unchanged.
+
+\subsection{Packaging of the Leakage Controls as Reusable Software}
+\label{sec:chap5FutureTooling}
+\autoBookmark{subsec}{Packaging of the Leakage Controls as Reusable Software}
+The manifests, partition assertions, attribution harness, and invariance audit are written for two datasets. Generalised into an installable library driven by a declarative description of the dependence groups of a dataset, they could run as an automated test in any DAS project and fail a build when a split shares samples, the kind of readiness testing that software-engineering research on machine-learning systems recommends~\cite{sculley2015debt,breck2017mltest}. Frozen public manifests could then support a shared leaderboard whose results are comparable because they share a protocol.
+
+\subsection{Combination of Pooled Descriptors with a Channel-Level Model}
+\label{sec:chap5FutureChannelModel}
+\autoBookmark{subsec}{Combination of Pooled Descriptors with a Channel-Level Model}
+Graph models operating over the channel axis recover \emph{openclose} better, whereas the feature pipeline is stronger on the other classes. Adding the channel-level embedding of a graph model to the engineered feature space, or routing low-confidence windows to the graph model, could retain the interpretability of the descriptors for the classes that they handle well while delegating the channel-dependent class to a model that preserves the channel axis.
+
+\subsection{Domain Adaptation Rather than Further Feature Engineering}
+\label{sec:chap5FutureAdaptation}
+\autoBookmark{subsec}{Domain Adaptation Rather than Further Feature Engineering}
+A twelve-point decrease from within-campaign to cross-campaign accuracy on Cao, a twenty-seven-point decrease to unseen recordings on Tomasov, and below-chance transfer between the two systems all indicate that distribution shift is the binding constraint on deployment. Transfer learning, domain-adversarial training, explicit calibration, and open-set detection of unseen events are the appropriate responses, and the leave-one-date-out and leave-one-recording-out protocols, together with the four-class mapping between the two taxonomies, provide a framework in which they can be measured without reintroducing leakage.
+
+\subsection{Reduction of Extraction Time and Streaming Deployment}
+\label{sec:chap5FutureCost}
+\autoBookmark{subsec}{Reduction of Extraction Time and Streaming Deployment}
+Feature extraction, rather than classification, determines the processing time per window, and the time--frequency domain accounts for about $60$\,ms of it. GPU-accelerated wavelet-packet decomposition, the removal of texture descriptors that consensus rarely retains, or the extraction of only the 67 or 82 retained descriptors would convert the saving in dimensionality of \refss{sec:resSelectionLightweight} into a saving in processing time, and fewer boosting rounds or leaves would make the fitted model smaller. A deployment study would then connect the pipeline to a live interrogator, process many loci concurrently, measure throughput, memory, and energy on the embedded platform, and evaluate a nuisance-alarm budget at the natural class prevalence.
+
+\subsection{Evaluation of Interpretability with Operators}
+\label{sec:chap5FutureOperators}
+\autoBookmark{subsec}{Evaluation of Interpretability with Operators}
+Named descriptors and attribution scores allowed the analyst to trace the spatial confound and the numerical residue (\refss{sec:resWhiteBox}). Whether they help a security operator to reach decisions more quickly, or to place more appropriate trust in an alert, is an empirical question for a user study that compares alerts with and without feature-level explanations, which would also establish which descriptors are meaningful to the people who act on them.
+
+\section{Concluding Remarks}
+\label{sec:chap5Closing}
+\autoBookmark{sec}{Concluding Remarks}
+This thesis set out to analyse the feature representations used for event classification in DAS data, to develop a lightweight multi-domain machine learning pipeline for the task, and to evaluate that pipeline against published deep learning models. None of the twelve DAS studies reviewed combined descriptors from all four signal domains, and the pipeline built to fill that gap was designed on the Tomasov dataset and applied unchanged to the Cao dataset. On identical leakage-controlled partitions it was more accurate than the convolutional network published with each dataset and than five recent transformer and graph architectures, and it led all of them in macro-$F_1$ except one run of S2-DyGNN on Tomasov. Its advantages lie in CPU-only learning, training within minutes to about an hour on an embedded board, and decisions that can be traced to named descriptors; its feature extraction makes it slower per window than the graph networks, and a fitted model does not transfer between sensing systems. The result holds for unseen segments of represented recordings, within the limits set out in \refs{sec:chap5Limitations}.
+
+The evaluation also carries a lesson for the field. Two widely used public benchmarks were shown to permit substantial information leakage, and correcting it changed qualitative conclusions as well as headline figures: a minority class believed detectable proved largely unrecoverable from pooled descriptors, a balancing strategy believed superior proved hard to distinguish from its alternatives within represented recordings, a feature domain believed to encode event physics also encoded acquisition identity, and the ordering of published architectures did not survive a common protocol. None of these corrections required a new algorithm, only a verifiable evaluation protocol and statistics over independent units, and the same discipline, applied to the feature code of this thesis, found and corrected the residue that had inflated its first headline result. Group-aware, cross-campaign evaluation should therefore become standard practice in DAS event classification, and the partition manifests, verification code, and label mapping released with this thesis are intended to make it straightforward to adopt.

@@ -24,6 +24,19 @@
     ],
     "latex-workshop.latex.outDir": "%DIR%",
     "latex-workshop.latex.autoBuild.run": "onSave",
+    // A build cut off mid-run (VS Code closed, extension host restarted) leaves
+    // a truncated main.aux, and every later build then fails on its first pass.
+    // LaTeX Workshop then cleans and retries once, but its default clean runs
+    // latexmk, which needs Perl and fails here - so delete these files directly.
+    "latex-workshop.latex.autoBuild.cleanAndRetry.enabled": true,
+    "latex-workshop.latex.clean.method": "glob",
+    "latex-workshop.latex.clean.fileTypes": [
+        "%DOCFILE%.aux", "%DOCFILE%.bbl", "%DOCFILE%.blg", "%DOCFILE%-blx.bib",
+        "%DOCFILE%.bcf", "%DOCFILE%.run.xml", "%DOCFILE%.toc", "%DOCFILE%.lof",
+        "%DOCFILE%.lot", "%DOCFILE%.out", "%DOCFILE%.log", "%DOCFILE%.fls",
+        "%DOCFILE%.sym", "%DOCFILE%.sub", "%DOCFILE%.syc", "%DOCFILE%.suc",
+        "%DOCFILE%.synctex(busy)", "%DOCFILE%.synctex.gz(busy)"
+    ],
     "latex-workshop.view.pdf.viewer": "tab",
     // Fixed viewer port: when VS Code restarts the extension host (e.g. after an
     // extension auto-update), LaTeX Workshop comes back on this same port and

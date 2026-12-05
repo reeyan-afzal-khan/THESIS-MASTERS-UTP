@@ -1,0 +1,659 @@
+\section{Overview}%
+\label{sec:chap4Overview}
+\autoBookmark{sec}{Overview}
+This chapter reports the results of the demonstration and evaluation activities (Activities~4 and~5 in \reff{fig:dsrm_flow}) in the order of the workflow of \reff{fig:methodology_framework}, giving the Tomasov results first and the Cao results second within each analysis. \refs{sec:resLeakage} reports the leakage audit and the realised partitions, \refs{sec:resDomains} completes the answer to RQ1, \refs{sec:resSelection} to \refs{sec:resFinal} address RQ2, \refs{sec:resPerformance} to \refs{sec:resEfficiency} address RQ3, and \refs{sec:resDiscussion} interprets the results and compares the pipeline with the published and recent baselines.
+
+Every result of the pipeline in this chapter was computed with the exact normalisation of Equation~\eqref{eq:preprocess} and the reproducible selection rules of \refss{sec:chap3FeatureSelection}, on the workstation described in \refss{sec:chap3ExperimentalSetup}. A first run on the Jetson AGX Orin had divided by $\sigma_{\mathcal{H}} + \epsilon$, and the resulting numerical residue inflated its Tomasov figures (\refss{sec:chap5LimResidue}). The difference between the two runs comes from the chain rather than from the machine, since the first chain re-run on the workstation reproduced its headline accuracies to within $0.22$ points ($90.49\%$ against $90.71\%$ on Tomasov and $98.89\%$ against $99.06\%$ on Cao). The CNN and recent baselines read raw windows rather than the descriptors, so their results are those of the first run, and every model size and time per window was measured on the board (\refs{sec:resEfficiency}).
+
+\section{Datasets and Leakage Assessment}
+\label{sec:resLeakage}
+\label{sec:resLeakageTomasov}
+\label{sec:resLeakageCao}
+\autoBookmark{sec}{Datasets and Leakage Assessment}
+Before any model was trained, the audit of \refss{sec:chap3LeakageAudit} was applied to each dataset and its released protocol (Table~\ref{tab:leakage_audit}). The two datasets leak through different mechanisms. Tomasov leaks through overlapping windows (Equation~\eqref{eq:overlap}): under a random stratified $80/10/10$ partition, $43{,}976$ of $43{,}976$ test windows ($100.0\%$) share raw samples with at least one training window. On the blocked partition with guard bands the same measurement returns $0$ of $31{,}028$ test windows, and it remains zero for the $11{,}334$ test windows left after class decimation. Cao leaks through shared recording sessions: 423 of its 441 sessions ($95.9\%$) contribute records to both released folders, and $3{,}083$ of the $3{,}084$ records in the released test folder belong to a session that also supplies training records. The accuracies measured on the released test folder, including those of the SVM and CNN baselines distributed with the dataset, are therefore computed largely on sessions already present in training. The session-grouped partition places each of the 441 sessions in exactly one split.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Leakage before and after the partition was corrected]{Leakage in the Tomasov and Cao datasets before and after the partition was corrected.}
+	\label{tab:leakage_audit}
+	\small
+	\setlength{\tabcolsep}{4pt}
+	\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{2.6cm} >{\raggedright\arraybackslash}p{2.6cm}@{}}
+		\toprule
+		\textbf{Dataset} & \textbf{Mechanism} & \textbf{Measure} & \textbf{Before (released or random split)} & \textbf{After (leakage-controlled split)}\\
+		\midrule
+		Tomasov & Overlapping windows & Test windows sharing raw samples with training & $43{,}976$ of $43{,}976$ ($100.0\%$) & $0$ of $31{,}028$ ($0.0\%$)\\
+		\addlinespace[3pt]
+		Cao & Shared recording sessions & Sessions contributing to both training and test & 423 of 441 ($95.9\%$) & 0 of 441 ($0.0\%$)\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\subsection{Realised Partitions and Class Distribution}
+\label{sec:resPartitions}
+\autoBookmark{subsec}{Realised Partitions and Class Distribution}
+Table~\ref{tab:data_objects} gives the size of each partition at every stage, and Table~\ref{tab:class_split} the class composition of the final partitions. On Tomasov, blocked segment assignment realises $79.98/9.96/10.06$, guard-band removal leaves $400{,}194$ windows in an $84.63/7.61/7.75$ split, and decimation leaves $172{,}458$ windows in an $85.95/7.48/6.57$ split. The two Tomasov test populations quoted in this chapter, $31{,}028$ windows after guard-band removal and $11{,}334$ after decimation, are therefore two stages of one partition, and every reported Tomasov result is computed on the latter. The final partition retains 154 split groups, 127 in training, 14 in validation, and 13 in test, and every class keeps at least one group in every split, although two of the four \emph{car} recordings and one of the two \emph{longboard} recordings contribute no test windows. Every class falls below the $10\%$ test target, because the guard bands remove a fixed number of blocks at each boundary, a larger fraction of a short segment; \emph{openclose}, whose single recording spans 128 annotated blocks, is the most affected and retains 198 test windows. The Cao partition yields $78.84/9.47/11.69$ with 351, 46, and 44 sessions. Because sessions are indivisible, the test share of a class ranges from $4.9\%$ (\emph{shaking}) to $24.6\%$ (\emph{knocking}), one reason why macro-averaged metrics are the primary metrics of this study.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Class composition of the final leakage-controlled partitions]{Class composition of the final leakage-controlled partitions of the Tomasov and Cao datasets. Test share is the percentage of each class's windows assigned to the test split. Groups are the split groups (Tomasov recording segments, Cao sessions) that each class contributes to the training, validation, and test splits.}
+	\label{tab:class_split}
+	\small
+	\setlength{\tabcolsep}{5pt}
+	\begin{tabular}{@{}lrrrrc@{}}
+		\toprule
+		\textbf{Class} & \textbf{Train} & \textbf{Validation} & \textbf{Test} & \textbf{Test share (\%)} & \textbf{Groups (train/val/test)}\\
+		\midrule
+		\multicolumn{6}{@{}l}{\textit{Tomasov \etal\ 2025, blocked with guard bands, post-decimation}}\\[2pt]
+		Regular      & 10{,}272  & 966      & 1{,}111  & 9.0 & 8/1/1\\
+		Car          & 25{,}303  & 1{,}934  & 1{,}772  & 6.1 & 31/3/2\\
+		Construction & 23{,}041  & 2{,}147  & 2{,}232  & 8.1 & 8/1/1\\
+		Fence        & 33{,}432  & 2{,}700  & 1{,}983  & 5.2 & 24/2/3\\
+		Walk         & 14{,}900  & 1{,}540  & 1{,}661  & 9.2 & 16/2/2\\
+		Manipulation & 13{,}519  & 1{,}163  & 867      & 5.6 & 8/1/1\\
+		Longboard    & 11{,}671  & 1{,}052  & 581      & 4.4 & 16/2/1\\
+		Running      & 10{,}811  & 1{,}057  & 929      & 7.3 & 8/1/1\\
+		Openclose    & 5{,}280   & 336      & 198      & 3.4 & 8/1/1\\
+		\textbf{Total} & \textbf{148{,}229} & \textbf{12{,}895} & \textbf{11{,}334} & \textbf{6.6} & \textbf{127/14/13}\\
+		\midrule
+		\multicolumn{6}{@{}l}{\textit{Cao \etal\ 2023, session-grouped}}\\[2pt]
+		Background   & 2{,}311   & 407      & 227      & 7.7  & 50/9/4\\
+		Digging      & 1{,}931   & 211      & 370      & 14.7 & 59/6/10\\
+		Knocking     & 1{,}802   & 106      & 622      & 24.6 & 43/5/12\\
+		Watering     & 1{,}734   & 301      & 218      & 9.7  & 95/16/11\\
+		Shaking      & 2{,}533   & 61       & 134      & 4.9  & 58/2/3\\
+		Walking      & 1{,}844   & 374      & 232      & 9.5  & 46/8/4\\
+		\textbf{Total} & \textbf{12{,}155} & \textbf{1{,}460} & \textbf{1{,}803} & \textbf{11.7} & \textbf{351/46/44}\\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\section{Classification Performance by Feature Domain}
+\label{sec:resDomains}
+\autoBookmark{sec}{Classification Performance by Feature Domain}
+Table~\ref{tab:domain_comparison} reports the test macro-$F_1$ of the best configuration for each single domain and for the fused representation, all selected from the same reduced search space of classifiers and balancing strategies, so that the feature set is the only variable. On Tomasov, the time, frequency, and time--frequency domains reach $54.50$, $55.70$, and $59.05$, the spatial domain reaches $70.25$, and the fused representation reaches $76.48$, which is $6.22$ points above the best single domain; the 61 spatial features exceed the 739 time--frequency features by $11.20$ points. On Cao, the frequency domain is the weakest at $78.20$, the spatial and time domains reach $90.00$ and $90.41$, the time--frequency domain reaches $92.34$, and the fused representation reaches $98.18$, $5.84$ points above the best single domain. Fusion therefore outperforms every single domain on both datasets, but the strongest single domain differs: the spatial domain on Tomasov and the time--frequency domain on Cao, where the spatial domain ranks third. The two datasets therefore rank the five feature sets only moderately alike (Spearman rank correlation $\rho = 0.50$): fusion is first on both, but the spatial domain is second on Tomasov and fourth on Cao. Because the search space is reduced rather than exhaustive, the fused value on Tomasov differs from the headline result of Table~\ref{tab:main_results} by $0.14$ points, and on Cao the two coincide, which leaves the ordering unaffected. Together with the review of feature representations in \refs{sec:chap2RelatedWorks}, these results answer RQ1: earlier work drew its descriptors from one to three domains, and the fusion of all four outperforms every single domain on both datasets.
+
+\begin{table}[H]
+	\centering
+	\caption[Test macro-$F_1$ by feature domain and for the fused representation]{Test macro-$F_1$ (\%) of the best configuration for each feature domain and for the fused representation on the Tomasov and Cao datasets, selected from a common reduced search space and ordered as in the feature-extraction sequence of Chapter~\ref{chap:methodology}.}
+	\label{tab:domain_comparison}
+	\small
+	\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lrrrl@{}}
+		\toprule
+		\textbf{Domain} & \textbf{Features} & \textbf{Tomasov} & \textbf{Cao} & \textbf{Reference}\\
+		\midrule
+		Time              & 112     & 54.50          & 90.41          & Table~\ref{tab:timefeatures}\\
+		Frequency         & 90      & 55.70          & 78.20          & Table~\ref{tab:freqfeatures}\\
+		Time--frequency   & 739     & 59.05          & 92.34          & Table~\ref{tab:tffeatures}\\
+		Spatial           & 61      & 70.25          & 90.00          & Table~\ref{tab:spatialfeatures}\\
+		\midrule
+		Multi-domain      & 1{,}002 & \textbf{76.48} & \textbf{98.18} & Equation~\eqref{eq:fusion}\\
+		\bottomrule
+	\end{tabular*}
+\end{table}
+
+\section{Feature Selection}
+\label{sec:resSelection}
+\label{sec:resSelectionBias}
+\autoBookmark{sec}{Feature Selection}
+Each of the eight selectors, fitted on the training set only, ranks every eligible feature and votes for the half that it ranks highest, and a feature is kept only when all eight select it (Equation~\eqref{eq:consensus}). On Tomasov, 67 of the $1{,}002$ features ($6.7\%$) are kept: 5 time-domain, 9 frequency-domain, 45 time--frequency, and 8 spatial features. On Cao, 82 ($8.2\%$) are kept: 12 time-domain, 1 frequency-domain, 60 time--frequency, and 9 spatial features (Table~\ref{tab:consensus}). These percentages are outcomes of the vote, not settings. The time--frequency domain, $73.8\%$ of the full set, supplies $67.2\%$ of the Tomasov subset and $73.2\%$ of the Cao subset. Pairwise Jaccard agreement between the selectors is moderate, averaging $0.48$ on Tomasov and $0.51$ on Cao, and the variance threshold, the only unsupervised criterion, and RFE overlap least with the other methods. The position of selection relative to the cross-validation loop made no measurable difference: the optimism of selection fitted outside the folds is $+0.16$ macro-$F_1$ points on Tomasov and $+0.33$ on Cao, both within the confidence intervals, because the eight-method consensus is stable on $148{,}229$ and $12{,}155$ training rows. Fold-wise selection nevertheless remains the correct practice, particularly for smaller datasets.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Features kept by unanimous consensus]{Features kept by unanimous consensus on the Tomasov and Cao datasets. ``\% of domain'' is taken out of the number of features of that domain in the full set; ``\% of kept'' is taken out of the number of features kept on that dataset (67 or 82). The total row is taken out of the $1{,}002$ features of the full set.}
+	\label{tab:consensus}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\begin{tabular}{@{}lrrrrrrr@{}}
+		\toprule
+		& & \multicolumn{3}{c}{\textbf{Tomasov}} & \multicolumn{3}{c}{\textbf{Cao}}\\
+		\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+		\textbf{Feature domain} & \textbf{Full set} & \textbf{Kept} & \textbf{\% of domain} & \textbf{\% of kept} & \textbf{Kept} & \textbf{\% of domain} & \textbf{\% of kept}\\
+		\midrule
+		Time            & 112 & 5  & 4.5  & 7.5  & 12 & 10.7 & 14.6\\
+		Frequency       & 90  & 9  & 10.0 & 13.4 & 1  & 1.1  & 1.2\\
+		Time--frequency & 739 & 45 & 6.1  & 67.2 & 60 & 8.1  & 73.2\\
+		Spatial         & 61  & 8  & 13.1 & 11.9 & 9  & 14.8 & 11.0\\
+		\midrule
+		\textbf{Total kept} & \textbf{1{,}002} & \textbf{67} & \textbf{6.7} & 100.0 & \textbf{82} & \textbf{8.2} & 100.0\\
+		Share removed (\%) & & & 93.3 & & & 91.8 & \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+The reduction has a cost in accuracy, which \reff{fig:reduction} traces against the number of retained features. For the selected configurations, the consensus subset lowers test macro-$F_1$ by $2.89$ points on Tomasov ($76.34$ to $73.44$) and by $0.79$ points on Cao ($98.18$ to $97.39$).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.48\textwidth,keepaspectratio]{Figures/fig17a_reduction_tomasov.png}
+\hfill
+\includegraphics[width=0.48\textwidth,keepaspectratio]{Figures/fig17b_reduction_cao.png}
+\caption[Validation performance against the number of retained features]{Validation performance against the number of retained features: Tomasov (left) and Cao (right).}
+\label{fig:reduction}
+\end{figure}
+
+\subsection{Effect of Feature Selection on Input Size, Training Time, and Model Size}
+\label{sec:resSelectionLightweight}
+\autoBookmark{subsec}{Effect of Feature Selection on Input Size, Training Time, and Model Size}
+Table~\ref{tab:selection_footprint} compares the full and the reduced inputs for the validation-selected configuration on each dataset. On Tomasov, the feature vector shrinks from $4{,}008$ to 268 bytes and the fused feature matrix from $691.2$ to $46.2$\,MB, and on Cao from $4{,}008$ to 328 bytes and from $61.8$ to $5.1$\,MB. On the workstation, the selected consensus model trains in $82.4$\,s against $3{,}470.0$\,s for the selected full model on Tomasov, and in $12.5$\,s against $36.0$\,s on Cao, $42.1$ and $2.9$ times faster. The Tomasov factor overstates the effect of the inputs alone, because the validation rule selects XGBoost for the full set and LightGBM for the subset, and each configuration uses its own resampler; with LightGBM on both inputs, the benchmark trains about ten times faster on the subset ($32.2$ against $326.9$\,s). The size of the fitted models was not recorded in this run. LightGBM grows at most 64 leaves per tree, a bound that the first run's Tomasov model reached in every one of its $4{,}500$ trees whichever input it used (\refs{sec:resEfficiency}), so selection need not make a boosted model smaller. Selection does not shorten feature extraction in the reported runs either, since the extractor computes every domain in full and the consensus subsets still draw on all four domains. Selection itself is a one-time offline computation of $6{,}736$\,s on Tomasov and $1{,}914$\,s on Cao on the workstation for all eight methods, most of it for RFE, whose logistic regression is solved to a tolerance of $10^{-8}$ so that its elimination order is reproducible.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Effect of consensus selection on the selected configurations]{Input size, learner, training time, classification time, and test macro-$F_1$ of the selected configuration with the full $1{,}002$-feature vector and with the unanimous consensus subset, on the Tomasov and Cao datasets. Training and classification were timed on the CPU of the workstation, and each configuration uses its own validation-selected learner and balancing strategy; \refs{sec:resEfficiency} gives the measurements on the board.}
+	\label{tab:selection_footprint}
+	\footnotesize
+	\setlength{\tabcolsep}{3.5pt}
+	\begin{tabular}{@{}lrrrr@{}}
+		\toprule
+		& \multicolumn{2}{c}{\textbf{Tomasov}} & \multicolumn{2}{c}{\textbf{Cao}}\\
+		\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+		\textbf{Measure} & \textbf{Full} & \textbf{Consensus} & \textbf{Full} & \textbf{Consensus}\\
+		\midrule
+		Descriptors per window      & 1{,}002 & 67 & 1{,}002 & 82\\
+		Feature vector (bytes)      & 4{,}008 & 268 & 4{,}008 & 328\\
+		Fused feature matrix (MB)   & 691.2 & 46.2 & 61.8 & 5.1\\
+		Learner                     & XGBoost & LightGBM & LightGBM & LightGBM\\
+		Balancing strategy          & Borderline-SMOTE & SMOTE & None & Class weighting\\
+		Training time (s)           & 3{,}470.0 & \textbf{82.4} & 36.0 & \textbf{12.5}\\
+		Classification (ms/window)  & \textbf{0.020} & 0.041 & 0.024 & \textbf{0.020}\\
+		Test macro-$F_1$            & \textbf{76.34} & 73.44 & \textbf{98.18} & 97.39\\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\section{Training Set Balancing Strategies}
+\label{sec:resBalancing}
+\autoBookmark{sec}{Training Set Balancing Strategies}
+Each of the six balancing strategies is applied to the training set alone, and \reff{fig:heatmaps} shows the validation macro-$F_1$ of every (classifier, strategy) pair. On Tomasov the gradient-boosting family occupies the top three rows by a clear margin, and within these rows every strategy except undersampling lies within $1.1$ points; on Cao the boosted learners also lead, with logistic regression within $0.18$ validation points of histogram-based gradient boosting. Averaged over the seven classifiers, test macro-$F_1$ varies across the strategies by $2.52$ points on Tomasov and by $0.60$ points on Cao. Validation selects Borderline-SMOTE for XGBoost on Tomasov and no balancing for LightGBM on Cao, in each case with the next strategies within a few tenths of a point. On the workstation, the mean training time over the seven classifiers on Tomasov is $997$\,s with Borderline-SMOTE and $570$\,s with class weighting. When the strategies are compared over independent held-out acquisitions (\refs{sec:resStats}), four pairs can be distinguished on Tomasov and one on Cao.
+
+\begin{figure}[!htbp]
+\centering
+\begin{subfigure}[b]{0.49\textwidth}
+	\centering
+	\includegraphics[width=\textwidth,keepaspectratio]{Figures/fig29a_heatmap_tomasov.png}
+	\caption{Tomasov 2025}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+	\centering
+	\includegraphics[width=\textwidth,keepaspectratio]{Figures/fig29b_heatmap_cao.png}
+	\caption{Cao 2023}
+\end{subfigure}
+\caption[Validation macro-$F_1$ for every classifier and balancing strategy]{Validation macro-$F_1$ (\%) for every classifier and balancing strategy on the full $1{,}002$-feature representation: Tomasov (a) and Cao (b). Rows are ordered by mean performance.}
+\label{fig:heatmaps}
+\end{figure}
+
+\section{Classifier Comparison and Model Selection}
+\label{sec:resFinal}
+\label{sec:resAllModels}
+\label{sec:resSelected}
+\autoBookmark{sec}{Classifier Comparison and Model Selection}
+Table~\ref{tab:all_models} reports the seven classifiers on both datasets, each at the balancing strategy that maximised its own validation macro-$F_1$, with its test macro-$F_1$ on the consensus subset in the last column. On Tomasov the classifiers form three tiers. The gradient-boosting family (XGBoost, LightGBM, and histogram-based gradient boosting) lies within $0.64$ macro-$F_1$ points, between $75.70$ and $76.34$; logistic regression is $2.78$ points behind XGBoost at $73.55$; and the bagged ensembles and the decision tree lie between $64.02$ and $70.78$, so the best and worst classifiers differ by $12.31$ points. Extremely randomised trees fall below the single decision tree ($64.02$ against $66.53$) despite a higher one-vs-rest AUC, and their macro-$F_1$ varies by $7.63$ points across the strategies, against $1.27$ for XGBoost. On the consensus subset, logistic regression loses $4.96$ points, XGBoost $2.28$, and LightGBM $2.25$, whereas random forest, extremely randomised trees, and the decision tree gain $1.27$, $1.57$, and $0.67$. On Cao the same tiers appear at a higher level: the boosting family lies within $0.43$ points ($97.75$ to $98.18$), logistic regression is $1.35$ points behind LightGBM at $96.83$, the decision tree is lowest at $92.05$, and the consensus subset costs logistic regression $1.03$ points and LightGBM $0.79$. Every classifier predicts a window in well under a millisecond on the CPU, two to five orders of magnitude below the window-arrival intervals of $102.4$\,ms (Tomasov) and $204.8$\,ms (Cao).
+
+\begin{table}[!htbp]
+	\centering
+	\caption[All seven classifiers on the full feature representation]{All seven classifiers on the full $1{,}002$-feature representation of the Tomasov and Cao datasets, each at the balancing strategy that maximised its own validation macro-$F_1$, ordered by validation macro-$F_1$. Test metrics in \%. The consensus column gives test macro-$F_1$ on the unanimous subset, again at each classifier's own validation-selected strategy. Times are from the benchmark run on the CPU of the workstation and can differ from the final-model timings of Table~\ref{tab:main_results}.}
+	\label{tab:all_models}
+	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\resizebox{\textwidth}{!}{%
+	\begin{tabular}{@{}llrrrrrrrr@{}}
+		\toprule
+		\textbf{Classifier} & \textbf{Balancing} & \textbf{Val.\ $F_1$} & \textbf{Acc.} & \textbf{Bal.\ acc.} & \textbf{Macro-$F_1$} & \textbf{AUC} & \textbf{Train (s)} & \textbf{Classif.\ (ms)} & \textbf{Consensus $F_1$}\\
+		\midrule
+		\multicolumn{10}{@{}l}{\textit{Tomasov \etal\ 2025 (9 classes)}}\\[2pt]
+		XGBoost              & Borderline-SMOTE & \textbf{77.65} & 80.52 & \textbf{75.46} & \textbf{76.34} & \textbf{96.28} & 4{,}062.3 & 0.025  & \textbf{74.05}\\
+		LightGBM             & None             & 77.34 & 80.54 & 74.76 & 75.70 & 96.18 & 326.9     & 0.045  & 73.44\\
+		HistGradientBoosting & None             & 77.22 & \textbf{80.64} & 75.01 & 75.91 & 96.20 & 798.9     & 0.277  & 73.11\\
+		LogisticRegression   & None             & 71.32 & 75.01 & 72.26 & 73.55 & 95.40 & 322.4     & 0.006  & 68.60\\
+		RandomForest         & SMOTE            & 70.71 & 74.22 & 70.72 & 70.78 & 94.46 & 226.1     & 0.023  & 72.05\\
+		DecisionTree         & Class weighting  & 66.88 & 71.20 & 66.82 & 66.53 & 86.33 & 188.7     & 0.001  & 67.20\\
+		ExtraTrees           & SMOTE            & 62.90 & 66.79 & 65.12 & 64.02 & 92.22 & 77.7      & 0.023  & 65.59\\
+		\midrule
+		\multicolumn{10}{@{}l}{\textit{Cao \etal\ 2023 (6 classes)}}\\[2pt]
+		LightGBM             & None             & \textbf{98.66} & \textbf{98.50} & \textbf{98.39} & \textbf{98.18} & \textbf{99.97} & 19.9      & 0.016  & \textbf{97.39}\\
+		XGBoost              & Borderline-SMOTE & 98.15 & 98.11 & 98.01 & 97.80 & 99.96 & 102.8     & 0.004  & 96.73\\
+		HistGradientBoosting & Class weighting  & 97.35 & 98.11 & 97.92 & 97.75 & 99.93 & 29.9      & 0.019  & 96.72\\
+		LogisticRegression   & Undersampling    & 97.17 & 97.45 & 97.24 & 96.83 & 99.94 & 4.6       & 0.005  & 95.80\\
+		RandomForest         & Borderline-SMOTE & 95.05 & 97.45 & 97.38 & 97.11 & 99.89 & 8.4       & 0.035  & 95.99\\
+		ExtraTrees           & SMOTE-Tomek      & 94.40 & 96.23 & 96.00 & 95.66 & 99.85 & 3.8       & 0.041  & 95.37\\
+		DecisionTree         & SMOTE            & 90.14 & 93.12 & 92.74 & 92.05 & 95.35 & 15.8      & 0.001  & 90.99\\
+		\bottomrule
+	\end{tabular}}
+\end{table}
+
+The validation rule selects XGBoost for the full Tomasov representation and LightGBM in the other three combinations of dataset and feature set (Table~\ref{tab:main_results}), and these configurations are the ones compared with the baselines in \refs{sec:resDiscussion}. With the full feature set the selected configuration reaches $80.52\%$ accuracy, $75.46$ balanced accuracy, and $76.34$ macro-$F_1$ on Tomasov, $7.38$ points above its cross-validated estimate of $68.95$, and $98.50\%$, $98.39$, and $98.18$ on Cao, $0.07$ points above its cross-validated estimate of $98.11$. Within the boosting tier the test ordering does not always follow the validation ordering: on the consensus subset XGBoost reaches $74.05$ against $73.44$ for the selected LightGBM, a reversal of $0.61$ points that is small beside the $\pm 3.22$-point partition standard deviation on Tomasov (\refs{sec:resStats}). The figures measure generalisation to unseen segments of recordings represented in training; \refs{sec:resGeneralisationAll} applies stricter protocols.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Selected configuration under the leakage-controlled protocol]{Selected configuration on the Tomasov and Cao datasets under the leakage-controlled protocol, measuring segment-level generalisation within represented recordings. Classifier and balancing strategy selected on validation; test metrics reported once; classification time per window on the CPU of the workstation.}
+	\label{tab:main_results}
+	\footnotesize
+	\setlength{\tabcolsep}{3.5pt}
+	\resizebox{\textwidth}{!}{%
+	\begin{tabular}{@{}llllrrrrrr@{}}
+		\toprule
+		\textbf{Dataset} & \textbf{Feature set} & \textbf{Classifier} & \textbf{Balancing} & \textbf{Feat.} & \textbf{Acc. (\%)} & \textbf{Bal. acc.} & \textbf{Macro-$F_1$} & \textbf{CV $F_1$} & \textbf{Classif. (ms)}\\
+		\midrule
+		Tomasov (9 cls) & Multi-domain  & XGBoost  & Borderline-SMOTE & 1{,}002 & \textbf{80.52} & \textbf{75.46} & \textbf{76.34} & 68.95 & 0.020\\
+		Tomasov (9 cls) & Consensus 8/8 & LightGBM & SMOTE            & 67      & 77.14          & 72.76          & 73.44          & 66.39 & 0.041\\
+		Cao (6 cls)     & Multi-domain  & LightGBM & None             & 1{,}002 & \textbf{98.50} & \textbf{98.39} & \textbf{98.18} & 98.11 & 0.024\\
+		Cao (6 cls)     & Consensus 8/8 & LightGBM & Class weighting  & 82      & 97.73          & 97.64          & 97.39          & 97.22 & 0.020\\
+		\bottomrule
+	\end{tabular}}
+\end{table}
+
+\section{Per-Class Performance}
+\label{sec:resPerformance}
+\label{sec:resPerClass}
+\label{sec:resOpenclose}
+\label{sec:resErrors}
+\autoBookmark{sec}{Per-Class Performance}
+Table~\ref{tab:per_class} gives the precision, recall, and $F_1$ of every class for the selected configuration with the full representation, together with the $F_1$ of the selected consensus configuration, and \reff{fig:confusion_tomasov} shows the confusion matrix of the selected XGBoost on Tomasov. On Tomasov the classes fall into three groups. \emph{Construction}, \emph{longboard}, \emph{manipulation}, and \emph{running} exceed an $F_1$ of $0.92$ and \emph{walk} reaches $0.878$; \emph{car}, \emph{fence}, and \emph{regular}, the three mutually confusable classes, lie between $0.601$ and $0.690$; and \emph{openclose} is the weakest class at $0.263$. The consensus subset lowers the $F_1$ of every Tomasov class by between $0.007$ and $0.075$, except \emph{openclose}, which rises from $0.263$ to $0.272$. On Cao every class exceeds an $F_1$ of $0.97$ with the full representation; \emph{shaking} ($0.971$) and \emph{walking} ($0.972$) are the weakest, and the largest single error assigns $2.3\%$ of the \emph{watering} records to \emph{shaking}.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Per-class performance of the selected configurations]{Per-class test precision (P), recall (R), and $F_1$ of the selected configuration on the full $1{,}002$-feature representation of the Tomasov (XGBoost) and Cao (LightGBM) datasets, and the $F_1$ of the selected consensus configuration (LightGBM); $n$ is the test support.}
+	\label{tab:per_class}
+	\footnotesize
+	\setlength{\tabcolsep}{5pt}
+	\begin{tabular}{@{}lrrrrr@{}}
+		\toprule
+		\textbf{Class} & \textbf{$n$} & \textbf{P} & \textbf{R} & \textbf{$F_1$} & \textbf{$F_1$, consensus}\\
+		\midrule
+		\multicolumn{6}{@{}l}{\textit{Tomasov \etal\ 2025}}\\[2pt]
+		Car           & 1{,}772 & 0.743 & 0.541 & 0.626 & 0.551\\
+		Construction  & 2{,}232 & 0.968 & 0.970 & 0.969 & 0.962\\
+		Fence         & 1{,}983 & 0.577 & 0.857 & 0.690 & 0.645\\
+		Longboard     &     581 & 0.918 & 0.981 & 0.948 & 0.939\\
+		Manipulation  &     867 & 0.944 & 0.988 & 0.966 & 0.930\\
+		Openclose     &     198 & 0.446 & 0.187 & 0.263 & 0.272\\
+		Regular       & 1{,}111 & 0.743 & 0.504 & 0.601 & 0.578\\
+		Running       &     929 & 0.975 & 0.888 & 0.930 & 0.867\\
+		Walk          & 1{,}661 & 0.880 & 0.875 & 0.878 & 0.865\\
+		\midrule
+		\multicolumn{6}{@{}l}{\textit{Cao \etal\ 2023}}\\[2pt]
+		Background    &     227 & 0.987 & 1.000 & 0.993 & 0.993\\
+		Digging       &     370 & 0.989 & 0.981 & 0.985 & 0.973\\
+		Knocking      &     622 & 0.992 & 0.994 & 0.993 & 0.986\\
+		Shaking       &     134 & 0.944 & 1.000 & 0.971 & 0.957\\
+		Walking       &     232 & 0.974 & 0.970 & 0.972 & 0.962\\
+		Watering      &     218 & 0.995 & 0.959 & 0.977 & 0.972\\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.9\textwidth,keepaspectratio]{Figures/fig19_confusion_tomasov.png}
+\caption[Confusion matrix of the selected configuration on Tomasov]{Confusion matrix of the selected XGBoost configuration on the Tomasov dataset, multi-domain feature set, as counts (left) and row-normalised (right).}
+\label{fig:confusion_tomasov}
+\end{figure}
+
+Two error modes dominate on Tomasov (Table~\ref{tab:error_modes}). The first is the weakness on \emph{openclose}, the smallest class: the selected XGBoost recalls $18.7\%$ of its 198 test windows at a precision of $0.446$, and assigns $51.0\%$ of them to \emph{walk}, $11.6\%$ to \emph{longboard}, $10.1\%$ to \emph{fence}, and $8.1\%$ to \emph{car}. Under the random partition of the first design cycle, the same class attained an $F_1$ of $0.72$ with $70\%$ recall. On the identical blocked partition and the same 198 test windows, the three graph baselines exceed the pipeline in their Jetson runs: S2-DyGNN reaches an \emph{openclose} $F_1$ of $0.625$ with $0.88$ precision and $0.48$ recall, above the $0.557$ that it reports under its own protocol, GCN reaches $0.433$, and GAT $0.278$. The second error mode is the confusion of \emph{regular}, \emph{car}, and \emph{fence}: the selected model assigns $45.8\%$ of the $1{,}111$ \emph{regular} test windows and $38.0\%$ of the $1{,}772$ \emph{car} windows to \emph{fence}, so \emph{fence} attains $85.7\%$ recall at a precision of only $0.577$, whereas $7.0\%$ of the \emph{fence} windows are assigned to \emph{regular}.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[The dominant Tomasov error modes]{The dominant error modes of the selected configuration on the Tomasov dataset: the share of a true class's test windows assigned to another class.}
+	\label{tab:error_modes}
+	\footnotesize
+	\setlength{\tabcolsep}{5pt}
+	\begin{tabular}{@{}llrr@{}}
+		\toprule
+		\textbf{True class} & \textbf{Assigned to} & \textbf{Share of true class (\%)} & \textbf{Windows}\\
+		\midrule
+		Openclose & Walk      & 51.0 & 101\\
+		Openclose & Longboard & 11.6 & 23\\
+		Openclose & Fence     & 10.1 & 20\\
+		Openclose & Car       & 8.1  & 16\\
+		\addlinespace[3pt]
+		Regular   & Fence     & 45.8 & 509\\
+		Car       & Fence     & 38.0 & 674\\
+		Walk      & Car       & 9.0  & 149\\
+		Fence     & Regular   & 7.0  & 138\\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\section{Statistical Testing}
+\label{sec:resStats}
+\autoBookmark{sec}{Statistical Testing}
+An earlier version of this analysis applied the Friedman test with the six balancing strategies as blocks and the seven classifiers as treatments, and obtained $\chi^2_F = 35.43$ against an attainable maximum of $36$. Because those blocks are not independent replicates (\refss{sec:chap3Statistics}), the near-maximal statistic reflects their dependence rather than a strong effect, and the analysis was replaced by three procedures whose units of replication are independent.
+
+\emph{Partition variance.} Over five independently generated leakage-controlled partitions, LightGBM with class weighting reaches a macro-$F_1$ of $73.04 \pm 3.22$ on Tomasov (range $68.36$--$77.25$) and $98.63 \pm 0.73$ on Cao. The single-partition headline values of $76.34$ and $98.18$ lie within those ranges, but the Tomasov range of $8.9$ points means that every headline figure on that dataset must be read together with its partition standard deviation. The ranking of the classifiers is stable even though the absolute level is not: LightGBM leads random forest and logistic regression on every seed of both datasets.
+
+\emph{Group bootstrap intervals.} Bootstrapping the test set over whole acquisitions rather than windows widens the $95\%$ interval on Tomasov accuracy by an order of magnitude, from $\pm 0.71$ at window level to $\pm 8.81$ by zone and $\pm 11.94$ by recording, whereas on Cao it changes only from $\pm 0.58$ to $\pm 0.84$ by session or date. The Cao acquisitions are therefore homogeneous in accuracy and the Tomasov recordings are not. Window-level intervals treat overlapping windows as independent and understate the uncertainty. Macro-$F_1$ is not estimable at the coarser levels on Tomasov, because a resample of thirteen recordings routinely omits entire classes.
+
+\emph{Paired comparison over held-out acquisitions.} With each block a whole held-out acquisition and Holm correction across the pairwise comparisons~\cite{holm1979simple,demsar2006statistical}, eleven held-out Tomasov recordings distinguish four pairs of balancing strategies for LightGBM: undersampling exceeds class weighting by $11.83$ accuracy points and no balancing by $13.05$, and SMOTE and Borderline-SMOTE exceed no balancing by $3.27$ and $3.34$ (corrected $p$ between $0.015$ and $0.047$). On Cao one pair is distinguished, by accuracy over twenty held-out dates: undersampling exceeds class weighting by $0.74$ points (corrected $p = 0.035$); no pair differs in macro-$F_1$ (smallest corrected $p = 0.12$), and the six strategies span $0.74$ accuracy points. The choice of strategy therefore matters most on Tomasov when whole recordings are held out, where undersampling leads, and has at most a small effect on Cao, in contrast to the uniform significance that the Friedman test had reported.
+
+\section{Spatial-Domain Analysis}
+\label{sec:resConfound}
+\label{sec:resLODO}
+\label{sec:resProbe}
+\label{sec:resLORO}
+\label{sec:resConfoundVerdict}
+\autoBookmark{sec}{Spatial-Domain Analysis}
+The spatial domain is the strongest single domain on Tomasov, yet spatial descriptors summarise fibre geometry, coupling, and the distribution of energy across channels, all of which are largely fixed within a recording, and five Tomasov classes each originate from a single recording. The diagnostics of \refss{sec:chap3ConfoundDesign} test whether the spatial scores reflect the events or the recordings in which they were captured. With LightGBM and class weighting fixed, removing the spatial block reduces macro-$F_1$ by $14.84$ points on Tomasov ($76.91$ to $62.07$) and by $4.68$ points on Cao ($98.24$ to $93.56$), whereas removing any other domain reduces the Tomasov score by at most $1.17$ points. When the event class is held fixed and each domain predicts the source of a window (\reff{fig:recording_probe}), spatial features identify the Tomasov recording $8.8$ points above chance, $5.5$ points more than the strongest alternative domain ($3.3$). The evidence comes from one class: on \emph{car} the spatial features do not identify the recording ($75.9\%$ against a majority baseline of $78.3\%$), although they did so with $97.2\%$ accuracy in the first run, whereas on \emph{fence} they do so $34.7$ points above chance and the other domains between $12.7$ and $16.9$ points above it. On Cao, every domain identifies the acquisition date well above chance: $31.1$ points for the spatial domain and $29.5$ points for the strongest alternative.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.9\textwidth,keepaspectratio]{Figures/fig22_recording_probe.png}
+\caption{Recording-identification accuracy above chance, by feature domain, with the event class held fixed.}
+\label{fig:recording_probe}
+\end{figure}
+
+The spatial domain is nevertheless not purely recording-specific. Under leave-one-recording-out evaluation on the four Tomasov classes recorded more than once, removing it reduces cross-recording accuracy by $6.48$ points on average, and only 3 of the 11 held-out recordings improve, with per-recording differences from $-37.2$ to $+56.7$ points. Two Tomasov scores therefore follow from these diagnostics: $76.34$ macro-$F_1$ with all features, and $62.07$ without the spatial block. The second is taken from the ablation, whose all-feature reference under the same fixed configuration is $76.91$, so the score attributable to the spatial descriptors is $14.84$ points. Of the ten features to which the selected Tomasov model assigns the greatest importance, four are spatio-temporal descriptors of the time--channel energy map, five are time--frequency descriptors, and one is a frequency descriptor; none belongs to the channel-energy profile, whose descriptors led the model of the first run (\refss{sec:chap5LimResidue}).
+
+\section{Generalisation to New Recordings and Acquisition Dates}
+\label{sec:resGeneralisationAll}
+\label{sec:resGeneralisation}
+\label{sec:resGeneralisationCao}
+\label{sec:resConsistency}
+\autoBookmark{sec}{Generalisation to New Recordings and Acquisition Dates}
+The stricter protocols of \refss{sec:chap3StricterProtocols} hold out whole recordings on Tomasov and whole acquisition dates on Cao (Table~\ref{tab:generalisation}). On the four Tomasov classes recorded more than once, leave-one-recording-out accuracy averages $53.81\%$ (SD $25.29$) over the eleven held-out recordings and ranges from $2.44\%$ to $94.28\%$. On Cao, leave-one-date-out accuracy is $85.98\%$ over the ten dates and ranges from $45.55\%$ to $100.00\%$: eight dates reach at least $87\%$, whereas two (220517 and 220518) fall below $48\%$. Macro-$F_1$ is not reported for these protocols, because the held-out units do not contain every class and macro-$F_1$ then scores each absent class as zero; date 220113, for example, combines $98.72\%$ accuracy with a macro-$F_1$ of $49.67$.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Generalisation under progressively stricter protocols]{Generalisation of the selected configuration on the Tomasov and Cao datasets under progressively stricter protocols. Acc.: accuracy. Macro-$F_1$ is omitted where held-out units do not contain every class.}
+	\label{tab:generalisation}
+	\small
+	\begin{tabular}{@{}lrrr@{}}
+		\toprule
+		\textbf{Evaluation} & \textbf{Classes} & \textbf{Acc. (\%)} & \textbf{Macro-$F_1$}\\
+		\midrule
+		Tomasov, blocked split             & 9 & 80.52 & 76.34\\
+		Tomasov, leave-one-recording-out   & 4 & \textbf{53.81} & ---\\
+		\midrule
+		Cao, session-grouped               & 6 & 98.50 & 98.18\\
+		Cao, leave-one-date-out            & 6 & \textbf{85.98} & ---\\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+The features behave more consistently across the two systems at the level of individual features than at the level of domains: the domain scores correlate at $\rho = 0.50$ and the per-feature selection rates at $\rho = 0.56$. Twelve features are selected unanimously on both datasets: five spatio-temporal descriptors of the time--channel energy map (its burstiness, entropy, and temporal skew, and the energies of its temporal and channel gradients), three statistics of the STFT temporal envelope (its maximum, lower quartile, and standard deviation), the spectrogram entropy, a co-occurrence contrast of the quantised spectrogram, a time--frequency burstiness index, and the Gini coefficient of the segment energies. Table~\ref{tab:traceability} links four of them to their definitions and to the code that computes them.
+
+\section{Transfer Between the Tomasov and Cao Systems}
+\label{sec:resMapping}
+\label{sec:resMappingWithin}
+\label{sec:resTransfer}
+\autoBookmark{sec}{Transfer Between the Tomasov and Cao Systems}
+The mapping of Table~\ref{tab:label_mapping} pairs four classes of each dataset, and every model in this section uses the 941 time, frequency, and time--frequency features (Table~\ref{tab:transfer}). Within each system, LightGBM reaches $72.95\%$ accuracy and $69.98$ macro-$F_1$ on the four Tomasov classes and $96.00\%$ and $94.57$ on the four Cao classes. The Tomasov reference is lower than the nine-class headline because the spatial block is excluded; without that block the nine-class macro-$F_1$ falls to $62.07$, and the four shared classes, at $69.98$, lie between the two values. Trained on every mapped window of one system and tested on every mapped window of the other, the model falls below the $25\%$ chance level in both directions: $15.76\%$ from Cao to Tomasov and $20.25\%$ from Tomasov to Cao, with balanced accuracies of $24.07\%$ and $21.19\%$, so the failure is not an artefact of the class proportions. The transferred models collapse the other system onto one or two of their own classes. Trained on Cao, the model assigns between $63.6\%$ and $77.0\%$ of the Tomasov windows of every class to \emph{background} and never predicts \emph{impact}; trained on Tomasov, it classifies $79.9\%$ of the Cao background records as \emph{impact} and $65.3\%$ of the excavation and $54.4\%$ of the impact records as \emph{walk}, and it assigns only $0.1\%$ of the background records to \emph{background}.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Within-system and cross-system performance on the shared event types]{Within-system and cross-system performance on the four shared event types of the Tomasov and Cao datasets, using the 941 time, frequency, and time--frequency features. Chance accuracy is $25\%$.}
+	\label{tab:transfer}
+	\small
+	\begin{tabular}{@{}lrrrrr@{}}
+		\toprule
+		\textbf{Training $\rightarrow$ test} & \textbf{Train} & \textbf{Test} & \textbf{Acc. (\%)} & \textbf{Bal. acc. (\%)} & \textbf{Macro-$F_1$}\\
+		\midrule
+		Tomasov $\rightarrow$ Tomasov (within) & 81{,}645 & 6{,}987  & 72.95 & 69.25 & 69.98\\
+		Cao $\rightarrow$ Cao (within)         & 7{,}888  & 1{,}451  & 96.00 & 94.72 & 94.57\\
+		\midrule
+		Cao $\rightarrow$ Tomasov              & 10{,}437 & 95{,}985 & 15.76 & 24.07 & 14.80\\
+		Tomasov $\rightarrow$ Cao              & 95{,}985 & 10{,}437 & 20.25 & 21.19 & 16.59\\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\section{Model Size, Training Time, and Processing Time per Window}
+\label{sec:resEfficiency}
+\label{sec:resRealTime}
+\label{sec:resFootprint}
+\autoBookmark{sec}{Model Size, Training Time, and Processing Time per Window}
+Model size and processing time depend on the configuration and the hardware rather than on the normalisation, and they were measured on the Jetson AGX Orin in the first run (Table~\ref{tab:efficiency}). The exact chain divides by $\sigma_{\mathcal{H}}$ instead of $\sigma_{\mathcal{H}} + \epsilon$ and writes a few constants exactly, so it leaves the work of the extractor unchanged. On Tomasov, feature extraction takes $144.59$\,ms per window on the CPU of the board, of which the time--frequency domain accounts for $60.67$\,ms, and the selected XGBoost classifies a window in $0.05$\,ms, for a total of $144.64$\,ms. This exceeds the window-arrival interval of $102.4$\,ms, so two CPU cores are required to keep pace with one stream of windows. On Cao, extraction takes $122.54$\,ms and the selected LightGBM classifies a window in $0.06$\,ms, a total of $122.60$\,ms, which fits within the interval of $204.8$\,ms on one core. Both classification times come from the benchmark of the same learners and balancing strategies on the board, and preprocessing is negligible relative to extraction.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Processing time per window of the pipeline by stage]{Processing time per window of the pipeline by stage on the CPU of the Jetson AGX Orin, for the Tomasov and Cao datasets, and the window-arrival interval of each dataset.}
+	\label{tab:efficiency}
+	\small
+	\begin{tabular}{@{}lrr@{}}
+		\toprule
+		\textbf{Stage} & \textbf{Tomasov (ms)} & \textbf{Cao (ms)}\\
+		\midrule
+		Time-domain extraction        & 43.16 & 42.62\\
+		Frequency-domain extraction   & 3.35  & 3.34\\
+		Time--frequency extraction    & 60.67 & 59.49\\
+		Spatial extraction            & 37.40 & 17.10\\
+		\midrule
+		\textbf{Total extraction}     & \textbf{144.59} & \textbf{122.54}\\
+		Classification (selected model)  & 0.05  & 0.06\\
+		\textbf{Total processing time per window} & \textbf{144.64} & \textbf{122.60}\\
+		\midrule
+		Window-arrival interval       & 102.4 & 204.8\\
+		CPU cores required to keep pace & 2     & 1\\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+Table~\ref{tab:footprint} lists the stored parameters, model size, training time, classification time, and total processing time per window of the pipeline and of every baseline, all trained on the same leakage-controlled partitions and timed on the same board, the pipeline on its CPU cores and every network on its integrated GPU. For the pipeline it gives the configurations selected under the exact chain, timed in the benchmark of the same learner and balancing strategy, and the LightGBM models selected in the first run, whose size was measured; the size of the exact-chain models was not recorded. The LightGBM sizes count the split thresholds, split features, and leaf values of the fitted boosters (Equation~\eqref{eq:modelsize}); the native LightGBM text file, which also stores split gains and node counts, is larger, at $32.8$\,MB on Tomasov and $8.5$\,MB on Cao, or $14.7$ and $3.5$\,MB when compressed. LightGBM grows at most 64 leaves per tree, which bounds its size whatever the normalisation, whereas XGBoost grows trees to a depth of 15, so the size of the model selected on Tomasov is not bounded by these figures. Two kinds of baseline timing are incomplete, and both are marked: the classification time of the two published CNNs was not recorded, and DASViT1D and DAStatFormer read input features that were computed in advance and not timed, so their total processing time is a lower bound. The graph networks compute their spectrograms inside the timed forward pass, so their classification time is also their total processing time.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Model size, training time, and time per window of the pipeline and every baseline]{Model size, training time, and time per window of the pipeline and every baseline on the Jetson AGX Orin, for the Tomasov and Cao datasets, on the leakage-controlled partitions. Size counts stored parameters at 32 bits each (Equation~(\ref{eq:modelsize})). Classification time is per window and amortised over the test set; total processing time adds the preparation of each model's input. n.r.: not recorded.}
+	\label{tab:footprint}
+	\footnotesize
+	\setlength{\tabcolsep}{3pt}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X c r r r r r@{}}
+		\toprule
+		\textbf{Model} & \textbf{Processor} & \textbf{Parameters} & \makecell[r]{\textbf{Size}\\\textbf{(MB)}} & \makecell[r]{\textbf{Training}\\\textbf{(s)}} & \makecell[r]{\textbf{Classification}\\\textbf{(ms/window)}} & \makecell[r]{\textbf{Total}\\\textbf{(ms/window)}}\\
+		\midrule
+		\multicolumn{7}{@{}l}{\textit{Tomasov \etal\ 2025}}\\[2pt]
+		Pipeline, $1{,}002$ features, XGBoost (selected)$^{c}$ & CPU & n.r. & n.r. & 4{,}286 & \textbf{0.05} & 144.64\\
+		Pipeline, $1{,}002$ features, LightGBM (first run) & CPU & 855{,}000 & 3.42 & 1{,}357 & 0.17 & 144.77\\
+		Pipeline, 52 features, LightGBM (first run) & CPU & 855{,}000 & 3.42 & \textbf{63} & 0.15 & 144.74$^{a}$\\
+		Tomasov CNN, dense 1{,}024~\cite{tomasov2025perimeter} & GPU & 33{,}155{,}849 & 132.62 & 1{,}569 & n.r. & n.r.\\
+		Tomasov CNN, dense 256~\cite{tomasov2025perimeter}  & GPU & 8{,}375{,}561 & 33.50 & 1{,}103 & n.r. & n.r.\\
+		DAStatFormer~\cite{dione2026dastatformer} & GPU & 16{,}077{,}327 & 64.31 & 32{,}958 & 0.62 & $\geq 0.62^{b}$\\
+		DASViT1D~\cite{dione2025intrusion}        & GPU & 1{,}655{,}561 & 6.62 & 1{,}184 & 0.16 & $\geq 0.16^{b}$\\
+		S2-DyGNN~\cite{jeong2026s2dygnn}          & GPU & 56{,}329 & 0.23 & 25{,}530 & 5.67 & 5.67\\
+		GAT~\cite{jeong2026s2dygnn,shahabudin2024gnn} & GPU & 52{,}361 & 0.21 & 25{,}135 & 5.08 & 5.08\\
+		GCN~\cite{jeong2026s2dygnn,shahabudin2024gnn} & GPU & 48{,}137 & \textbf{0.19} & 37{,}704 & 5.16 & 5.16\\
+		\midrule
+		\multicolumn{7}{@{}l}{\textit{Cao \etal\ 2023}}\\[2pt]
+		Pipeline, $1{,}002$ features, LightGBM (selected)$^{c}$ & CPU & n.r. & n.r. & 42 & \textbf{0.06} & 122.60\\
+		Pipeline, $1{,}002$ features, LightGBM (first run) & CPU & 208{,}578 & 0.83 & 41 & \textbf{0.06} & 122.60\\
+		Pipeline, 53 features, LightGBM (first run) & CPU & 357{,}390 & 1.43 & \textbf{8} & 0.07 & 122.61$^{a}$\\
+		Cao CNN~\cite{caoxin2023opendataset} & GPU & 7{,}421 & \textbf{0.03} & 628 & n.r. & n.r.\\
+		DAStatFormer~\cite{dione2026dastatformer} & GPU & 15{,}985{,}164 & 63.94 & 1{,}775 & 0.76 & $\geq 0.76^{b}$\\
+		DASViT1D~\cite{dione2025intrusion}        & GPU & 1{,}655{,}174 & 6.62 & 130 & 0.19 & $\geq 0.19^{b}$\\
+		S2-DyGNN~\cite{jeong2026s2dygnn}          & GPU & 56{,}134 & 0.22 & 1{,}392 & 3.75 & 3.75\\
+		GAT~\cite{jeong2026s2dygnn,shahabudin2024gnn} & GPU & 52{,}166 & 0.21 & 2{,}063 & 3.10 & 3.10\\
+		GCN~\cite{jeong2026s2dygnn,shahabudin2024gnn} & GPU & 47{,}942 & 0.19 & 2{,}531 & 3.03 & 3.03\\
+		\bottomrule
+	\end{tabularx}
+	\par\smallskip
+	\begin{minipage}{\textwidth}\scriptsize
+	Pipeline: CPU training and classification on the full or the consensus feature set. $^{a}$\,The extractor computes every domain in full, so the consensus configuration pays the full extraction time. $^{b}$\,Partially measured: excludes computing the model's input features (MFCC, RDFT, and DWT for DASViT1D; 24 statistics per channel for DAStatFormer), which were computed in advance and not timed. $^{c}$\,The configuration selected under the exact chain, timed in the first run's benchmark of the same learner and balancing strategy; its size was not recorded.
+	\end{minipage}
+\end{table}
+
+\section{Discussion}
+\label{sec:resDiscussion}
+\autoBookmark{sec}{Discussion}
+This section interprets the results. Every network in the baseline branch of \reff{fig:methodology_framework} was trained on raw windows, or on the input features that its design computes from them, drawn from the same partitions as the pipeline, and it was scored with the same metrics on the same test windows, so every difference discussed here is attributable to the models and the evaluation protocols rather than to the data.
+
+\subsection{Comparison of the Two Datasets}
+\label{sec:resDatasetComparison}
+\autoBookmark{subsec}{Comparison of the Two Datasets}
+Cao is the easier dataset at every stage, largely because of the structure of the data. Cao has six nearly balanced classes ($1.3{:}1$) from 441 sessions, whereas Tomasov has nine classes from only 16 recordings, an imbalance of $30.9{:}1$ before decimation and $6.6{:}1$ after it, five single-recording classes, and three mutually confusable classes (\emph{car}, \emph{fence}, and \emph{regular}); the harder dataset also separates the learners more, by $12.31$ macro-$F_1$ points against $6.13$. The two datasets nevertheless agree on much of the structure of the results: fusion leads on both, the same three boosted learners lead on both, and both consensus subsets are dominated by time--frequency descriptors. They differ in their strongest single domain, spatial on Tomasov and time--frequency on Cao. The same design, without per-dataset tuning, therefore produces the same ordering of learners and the same advantage of fusion on both systems, while the ordering of the single domains, the absolute performance, the kind of confound, and the uncertainty (partition standard deviations of $3.22$ and $0.73$ macro-$F_1$ points) are governed by the structure of each dataset.
+
+\subsection{Comparison with the Published CNN Baselines}
+\label{sec:resCNN}
+\label{sec:resCapacity}
+\label{sec:resReproGap}
+\autoBookmark{subsec}{Comparison with the Published CNN Baselines}
+Table~\ref{tab:cnn_comparison} compares the pipeline with the CNN published with each dataset, trained on identical partitions (\refss{sec:chap3Baselines}). On Tomasov, the pipeline leads the stronger reconstruction of the published CNN, with a $1{,}024$-unit dense layer, by $10.79$ macro-$F_1$ points ($76.34$ against $65.55$); on Cao, it leads the released Cao CNN by $7.30$ points ($98.18$ against $90.88$). The partitions are identical, but the inputs are not, since each CNN is reproduced on the raw records that its source publication assumes. Under the operational rates defined with the Cao dataset, its CNN attains a nuisance-alarm rate of $0.45\%$ and a false-negative rate of $0.89\%$ on the session-grouped partition; equivalent rates were not computed for the pipeline and are not claimed.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Feature pipeline compared with the CNN baselines]{Feature pipeline compared with the CNN baselines on the Tomasov and Cao datasets, and the protocol sensitivity of the reconstructed Tomasov CNN. Table~\ref{tab:footprint} gives the size and time per window of every model. Acc.: accuracy; $\Delta$Acc.: change from the same model on the blocked partition.}
+	\label{tab:cnn_comparison}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.9cm}rrr@{}}
+		\toprule
+		\textbf{Method} & \textbf{Partition} & \textbf{Acc. (\%)} & \textbf{Macro-$F_1$} & \textbf{$\Delta$Acc.}\\
+		\midrule
+		\multicolumn{5}{@{}l@{}}{\emph{Tomasov 2025}}\\
+		Multi-domain features, $1{,}002$ (XGBoost) & Blocked + guard bands & \textbf{80.52} & \textbf{76.34} & ---\\
+		Consensus features, 67 (LightGBM)          & Blocked + guard bands & 77.14 & 73.44 & ---\\
+		Tomasov CNN, reconstructed, dense 1024 & Blocked + guard bands & 68.74 & 65.55 & ---\\
+		Tomasov CNN, reconstructed, dense 256  & Blocked + guard bands & 67.28 & 64.66 & ---\\
+		\midrule
+		\multicolumn{5}{@{}l@{}}{\emph{Protocol sensitivity of the reconstructed Tomasov CNN (dense 1024)}}\\
+		Random partition, same windows   & Random 80/10/10, 2{,}048-sample stride & 69.99 & 69.90 & $+1.25$\\
+		Random partition, windows re-cut & Random 80/10/10, 256-sample stride & 95.01 & 94.64 & $+26.27$\\
+		Published~\cite{tomasov2025perimeter}, authors' protocol & Random 10-fold, 256-sample stride & 85.47 & 84.84 & ---\\
+		\midrule
+		\multicolumn{5}{@{}l@{}}{\emph{Cao 2023}}\\
+		Multi-domain features, $1{,}002$ (LightGBM) & Session-grouped & \textbf{98.50} & \textbf{98.18} & ---\\
+		Consensus features, 82 (LightGBM)           & Session-grouped & 97.73 & 97.39 & ---\\
+		Cao CNN~\cite{caoxin2023opendataset} & Session-grouped & 91.13 & 90.88 & ---\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+The Cao CNN, trained under both its released partition and the session-grouped partition, loses only $1.58$ accuracy points ($92.70\%$ to $91.13\%$) and $1.59$ macro-$F_1$ points ($92.47$ to $90.88$) despite the near-total session contamination of the released split. Model capacity is one plausible explanation: with $7{,}421$ parameters the network may be less able to exploit recording-specific structure, in which case leakage does not affect all models equally and rankings obtained under contaminated protocols need not agree with rankings obtained under group-aware evaluation. \refss{sec:resSOTA} tests this across five further architectures.
+
+The reconstructed Tomasov CNN attains $68.74\%$ accuracy under the blocked partition, compared with the $85.47\%$ reported by its authors. To attribute that gap, the network was trained with architecture, seed, front end, and training recipe fixed and only the partition varied (\reff{fig:protocol_attribution}). A random partition of the same $2{,}048$-hop windows raises accuracy to $69.99\%$, a gain of $1.25$ points, whereas a random partition of windows re-cut at the authors' 256-sample stride raises it to $95.01\%$, $26.27$ points above the blocked partition. The protocol alone therefore accounts for $26.27$ accuracy points on an otherwise identical model, and the inflation is driven by the density of the overlap rather than by the randomness of the assignment: at $75\%$ overlap a random split adds $1.25$ points, and at $96.9\%$ it adds $26.27$. Under the authors' protocol the reconstruction exceeds the published figure by $9.54$ points, with a final training loss of $0.017$ against $0.121$ under leakage control, which is consistent with leakage at least as strong as in the original windows. The reconstruction is therefore not a weakened replica, and the $68.74\%$ is a fair measurement of that architecture under a sample-disjoint protocol. The $1{,}024$-unit variant is reported because it scores higher than the specified 256-unit layer, although the fourfold increase in capacity yields only $0.89$ macro-$F_1$ points.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.98\textwidth,keepaspectratio]{Figures/fig32_protocol_attribution.png}
+\caption[Protocol attribution for the reconstructed Tomasov CNN]{Protocol attribution for the reconstructed Tomasov CNN on the Tomasov dataset. Left: test accuracy under the three arms and the published figure; only the partition differs between arms. Right: weighted training loss per epoch, which is near-identical for arms A and B and collapses under arm C, the signature of memorised near-duplicates. The arm-A bar is from the attribution run and differs from the value in Table~\ref{tab:cnn_comparison} by a few tenths, the run-to-run variation of single CNN trainings on this dataset.}
+\label{fig:protocol_attribution}
+\end{figure}
+
+\subsection{Comparison with Recent Architectures}
+\label{sec:resSOTA}
+\autoBookmark{subsec}{Comparison with Recent Architectures}
+Table~\ref{tab:sota} compares the pipeline with five architectures published from 2024 onwards, all trained under the partitions, preprocessing constraints, and metrics used throughout this thesis (\refss{sec:chap3Baselines}). On Tomasov the pipeline exceeds the strongest neural baseline in accuracy by $1.69$ points ($80.52$ against $78.83$ for DAStatFormer), but S2-DyGNN attains a macro-$F_1$ $2.20$ points higher ($78.54$ against $76.34$) in its single Jetson run; on Cao the pipeline leads in both, by $0.55$ accuracy and $0.60$ macro-$F_1$ points over GCN. The ordering in the published literature is not preserved: S2-DyGNN reports $94.0\%$ accuracy on Tomasov under its own chronological partition and reaches $77.59\%$ under the present protocol, and DAStatFormer reports $99.93\%$ and reaches $78.83\%$.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Recent architectures under the leakage-controlled protocol]{Recent architectures under the leakage-controlled protocol on the Tomasov and Cao datasets. All models use identical partitions, preprocessing constraints, and metrics; the network results are single runs on the Jetson AGX Orin, and the seed column gives the mean and standard deviation of the macro-$F_1$ of four later runs on the workstation under seeds 42 to 45. Published accuracy is each method's own reported figure under its own protocol. Table~\ref{tab:footprint} gives the size, training time, and time per window of every model.}
+	\label{tab:sota}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\resizebox{\textwidth}{!}{%
+	\begin{tabular}{@{}lrrrrrr@{}}
+		\toprule
+		\textbf{Method} & \textbf{Acc. (\%)} & \textbf{Macro-$F_1$} & \textbf{Openclose $F_1$} & \textbf{Macro-$F_1$, 4 seeds} & \textbf{Published acc.} & \textbf{$\Delta$Acc.}\\
+		\midrule
+		\multicolumn{7}{@{}l@{}}{\emph{Tomasov 2025, blocked + guard bands}}\\
+		Multi-domain features (proposed, XGBoost) & \textbf{80.52} & 76.34 & 0.263 & --- & --- & ---\\
+		DAStatFormer~\cite{dione2026dastatformer} & 78.83 & 73.27 & 0.115 & $74.86 \pm 0.52$ & 99.93 & $-21.10$\\
+		S2-DyGNN~\cite{jeong2026s2dygnn}          & 77.59 & \textbf{78.54} & \textbf{0.625} & $68.94 \pm 6.16$ & 94.0 & $-16.41$\\
+		GAT~\cite{jeong2026s2dygnn,shahabudin2024gnn} & 77.33 & 75.28 & 0.278 & $70.21 \pm 2.82$ & 81.2 & $-3.88$\\
+		GCN~\cite{jeong2026s2dygnn,shahabudin2024gnn} & 69.61 & 71.03 & 0.433 & $65.82 \pm 1.68$ & 85.3 & $-15.69$\\
+		DASViT1D~\cite{dione2025intrusion}        & 57.15 & 55.38 & 0.141 & --- & 93.5 & $-36.35$\\
+		\midrule
+		\multicolumn{7}{@{}l@{}}{\emph{Cao 2023, session-grouped}}\\
+		Multi-domain features (proposed, LightGBM) & \textbf{98.50} & \textbf{98.18} & --- & --- & --- & ---\\
+		GCN~\cite{jeong2026s2dygnn,shahabudin2024gnn} & 97.95 & 97.58 & --- & --- & --- & ---\\
+		DAStatFormer~\cite{dione2026dastatformer} & 97.67 & 97.30 & --- & --- & 99.48 & $-1.81$\\
+		GAT~\cite{jeong2026s2dygnn,shahabudin2024gnn} & 96.28 & 94.72 & --- & --- & --- & ---\\
+		S2-DyGNN~\cite{jeong2026s2dygnn}          & 84.14 & 77.35 & --- & --- & --- & ---\\
+		DASViT1D~\cite{dione2025intrusion}        & 83.58 & 78.45 & --- & --- & --- & ---\\
+		\bottomrule
+	\end{tabular}}
+\end{table}
+
+Table~\ref{tab:sota_inflation} attributes the difference from the published figures. When each model is retrained on a random partition of the same windows, changing only the partition, every architecture gains on Tomasov: $18.38$ accuracy points for GAT, $13.01$ for S2-DyGNN, $10.62$ for GCN, $10.55$ for DAStatFormer, and $6.48$ for DASViT1D. On Cao, whose records are pre-segmented and non-overlapping, the same change alters accuracy by between $-6.24$ and $+2.03$ points with no consistent direction. The effect is therefore a property of the protocol rather than of any architecture, it is confined to the dataset whose windows overlap, and it reproduces across five independent models the single-model result for the Tomasov CNN. The pipeline itself behaves in the same way: on Tomasov its full representation gains $4.95$ points under a random partition and its top-100 subsets gain between $0.36$ and $6.57$, whereas on Cao no configuration changes by more than $1.55$.
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Protocol sensitivity of each recent architecture]{Protocol sensitivity of each architecture on the Tomasov and Cao datasets. The same model is retrained on a random partition of the same windows, changing only the partition. Values are test accuracy (\%).}
+	\label{tab:sota_inflation}
+	\small
+	\resizebox{\textwidth}{!}{%
+	\begin{tabular}{@{}lrrrrrr@{}}
+		\toprule
+		\textbf{Model} & \textbf{Tomasov blocked} & \textbf{Tomasov random} & \textbf{$\Delta$} & \textbf{Cao grouped} & \textbf{Cao random} & \textbf{$\Delta$}\\
+		\midrule
+		GAT          & 77.33 & 95.70 & $+18.38$ & 96.28 & 98.32 & $+2.03$\\
+		S2-DyGNN     & 77.59 & 90.60 & $+13.01$ & 84.14 & 82.18 & $-1.96$\\
+		GCN          & 69.61 & 80.23 & $+10.62$ & 97.95 & 91.70 & $-6.24$\\
+		DAStatFormer & 78.83 & 89.38 & $+10.55$ & 97.67 & 98.57 & $+0.90$\\
+		DASViT1D     & 57.15 & 63.63 & $+6.48$  & 83.58 & 82.96 & $-0.63$\\
+		\bottomrule
+	\end{tabular}}
+\end{table}
+
+Two results qualify the overall advantage of the pipeline. Its \emph{openclose} $F_1$ of $0.263$ is below that of all three graph baselines on the same 198 test windows, S2-DyGNN reaching $0.625$ and GCN $0.433$ in their Jetson runs. The graph networks also compute their spectrograms within the network, so their total processing time is $3.03$ to $5.67$\,ms per window on the GPU, whereas the pipeline needs $122.60$ to $144.64$\,ms per window once feature extraction is included.
+
+The network results of Table~\ref{tab:sota} are single runs, and they vary considerably between runs. Retrained on the workstation under four seeds, S2-DyGNN reached a Tomasov macro-$F_1$ of $68.94 \pm 6.16$ (range $61.02$--$75.55$), DAStatFormer $74.86 \pm 0.52$, GAT $70.21 \pm 2.82$, and GCN $65.82 \pm 1.68$, and the \emph{openclose} $F_1$ of S2-DyGNN ranged from $0$ to $0.502$. The pipeline exceeds every one of these sixteen runs in macro-$F_1$, by $0.79$ to $15.32$ points over S2-DyGNN and by at least $1.02$ over the others, and only the Jetson run of S2-DyGNN, which lies above all four of its later runs, exceeds it. The per-class values of Table~\ref{tab:sota} therefore show whether a network can exploit a class rather than how reliably it does so.
+
+\subsection{Class Confusion and Recording Dependence}
+\label{sec:resDiscErrors}
+\label{sec:resDiscRecording}
+\autoBookmark{subsec}{Class Confusion and Recording Dependence}
+The most consequential unexpected finding is the weakness on \emph{openclose}. Its earlier $F_1$ of $0.72$ was made possible by contamination: the class is small ($6{,}792$ windows, $1.54\%$ of the annotated set) and comes from a single recording, so a random split placed neighbouring windows from that recording in the training set. Without that shortcut the selected pipeline recalls fewer than one in five of its windows, and the success of the graph baselines on the same windows shows that the class carries usable signal that the pooled descriptors capture only partly. These per-class values come from single training runs on a small class (\refss{sec:chap5LimMethod}), and the seed runs show how much they vary for the networks. The directional sensitivity of the fibre may contribute, since a straight fibre is most sensitive to strain along its axis~\cite{he2021review,zhan2020das}, and the lifting of a manhole cover beside the cable may act largely broadside. The confusion of \emph{regular} and \emph{car} with \emph{fence} is consistent with overlapping low-amplitude vibration patterns. It raises false fence-intrusion alerts and is therefore the error mode most relevant to nuisance-alarm budgeting.
+
+The diagnostics of \refs{sec:resConfound} show that the spatial descriptors act partly as a fingerprint of the recording, yet also carry transferable information, since a pure fingerprint could not lower accuracy on unseen recordings when removed; the motion and propagation descriptors plausibly capture physical characteristics of the events, such as the centroid trajectory of a passing vehicle (Equation~\eqref{eq:trajectory}). The fingerprint is not confined to the spatial domain, however: on the one Tomasov class that permits the probe every domain identifies the recording above chance, and on Cao every domain identifies the acquisition date, so the confound is a property of the datasets rather than of one domain. The Tomasov data cannot separate the event from the recording, because recording and class coincide for five of the nine classes, which is why two Tomasov scores are reported: $76.34$ macro-$F_1$ where deployment recordings are represented in training, and the conservative $62.07$ where they are not. On Cao the confound is campaign-wide, which explains the decline in cross-campaign performance.
+
+\subsection{Generalisation to New Recordings, Acquisition Dates, and Systems}
+\label{sec:resDiscGeneralisation}
+\autoBookmark{subsec}{Generalisation to New Recordings, Acquisition Dates, and Systems}
+Performance declines on both datasets when whole acquisitions are held out. The mean leave-one-recording-out accuracy on Tomasov, $53.81\%$, is $26.71$ points below the $80.52\%$ measured within represented recordings, although the two figures cover different sets of classes, and its range of $2.44\%$ to $94.28\%$ means that it should not be read as a stable operating point. On Cao the decline from $98.50\%$ to $85.98\%$ is genuine but concentrated in two of the ten dates. Transfer must be understood in two senses, which the results separate. The method transfers: the same configuration, without per-dataset tuning, recognises the four shared events within each system and exceeds the published CNN of each dataset on both. A fitted model does not: it performs below chance on the other system and collapses that system's data onto one or two of its own classes, the signature of a covariate shift so large that the two feature distributions scarcely overlap even after quantile normalisation, in agreement with the susceptibility of DAS models to dataset shift reported in benchmarking work~\cite{shi2025benchmarking}. The data cannot distinguish two explanations. The shared event types may not be physically equivalent across the two installations, since construction machinery and manual digging differ greatly in energy and duration, or the intensity-based and phase-sensitive interrogators may record the same disturbance too differently to be aligned. In either case, deploying a fitted model on a new interrogator requires labelled data from that interrogator or explicit domain adaptation, and the four-class mapping provides a benchmark against which such methods can be evaluated in both directions.
+
+\subsection{Feature Selection, Class Balancing, and the Choice of Classifier}
+\label{sec:resDiscComponents}
+\autoBookmark{subsec}{Feature Selection, Class Balancing, and the Choice of Classifier}
+The consensus subsets cost $2.89$ macro-$F_1$ points on Tomasov and $0.79$ on Cao, more than the sub-point penalty observed in the first, single-dataset design cycle on Tomasov and less than it on Cao. Unanimous consensus is therefore a reasonable default when storage, transmission, retraining time, or interpretability matters, and an intermediate operating point on the reduction curve of \reff{fig:reduction} recovers part of the remaining Tomasov gap. That time--frequency descriptors dominate both subsets, although the domain is not the strongest in isolation on Tomasov, indicates that their contribution is complementary rather than redundant, and the moderate agreement between selectors gives the unanimity rule its meaning; such disagreement is consistent with comparative studies in which filter and wrapper methods selected substantially different subsets from the same data~\cite{altheneyan2025feature}. The balancing results do not support a consistent advantage for class weighting: on held-out Tomasov recordings undersampling exceeds it by $11.83$ accuracy points, whereas within represented recordings the strategies differ by $2.52$ macro-$F_1$ points on average, so the choice depends on whether new recordings are expected in deployment. Computational cost is the other criterion, since the SMOTE family raises the mean Tomasov training time by a factor of $1.7$ to $2.7$ over class weighting. The three boosted learners cannot be distinguished, so the defensible conclusion is that the pipeline performs best with a gradient-boosting learner, in line with the standing of gradient boosting on tabular features~\cite{chen2016xgboost,ke2017lightgbm}, XGBoost and LightGBM being the members selected by the validation rule rather than ones shown to outperform the others. Logistic regression comes within $1.35$ points of LightGBM on Cao, which suggests that the fused descriptors make the six Cao classes close to linearly separable, but it is the learner that depends most on the full representation, losing $4.96$ points on Tomasov and $1.03$ on Cao with the consensus subset. The bagged ensembles show the opposite pattern and gain on the Tomasov subset, consistent with dilution by uninformative columns: they consider only 31 randomly drawn features at each split, the square root of $1{,}002$, whereas the boosted learners search at least $80\%$ of the features at every split. Together with \refs{sec:resDomains}, these results answer RQ2.
+
+\subsection{Model Size and Processing Time}
+\label{sec:resDiscCost}
+\autoBookmark{subsec}{Model Size and Processing Time}
+The four measures of \refss{sec:chap3Efficiency} rank the models differently, which is why all four are reported (Table~\ref{tab:footprint}). In \emph{model size}, the LightGBM models measured on the board are $48$ to $97\%$ smaller than the CNNs and transformers on Tomasov ($3.42$\,MB) and $87$ to $99\%$ smaller than the transformers on Cao ($0.83$\,MB), but larger than the graph networks and the Cao CNN, the smallest model overall; the size of the XGBoost model selected on Tomasov was not recorded. In \emph{classification time}, the pipeline on the CPU matches or beats the fastest network on its GPU and is thirty to over a hundred times faster than the graph networks. In \emph{total processing time} the order is reversed: feature extraction makes the graph networks 25 to 40 times faster end to end on the GPU, and the classifier accounts for at most about $0.1\%$ of the total processing time of the pipeline. In \emph{training time}, the graph networks, although the smallest models, need seven to ten and a half hours of GPU training on Tomasov, whereas the selected XGBoost needs 71 minutes on CPU cores and the LightGBM consensus configurations of the first run needed $63$ and $8$\,s, faster than every network on both datasets, so a consensus model can be retrained on the board in about a minute when a site changes. Selection does not make the fitted model smaller, because the size of a boosted ensemble is set by its trees and leaves rather than by its inputs, and it does not yet shorten extraction (\refss{sec:chap5FutureCost}).
+
+The pipeline is therefore lightweight in the sense of \refs{sec:ResearchBackground}: CPU-only training in under 23 minutes with LightGBM (about one minute with consensus selection) and in 71 minutes with the XGBoost selected on Tomasov, an estimated parameter footprint of $0.8$--$3.4$\,MB for the LightGBM models ($8.5$--$32.8$\,MB as native files), classification in under $0.2$\,ms per window, and a total processing time per window that fits within the arrival interval on one core for Cao and two for Tomasov. It is not the lightest model on every measure. The graph networks are smaller and, given a GPU, faster per window, but they need hours of GPU training and their decisions cannot be traced to named quantities. The lightness of the pipeline lies in its learning stage and its hardware requirements, and its most expensive component, feature extraction, is where further savings should be sought.
+
+\subsection{White-Box and Black-Box Models}
+\label{sec:resWhiteBox}
+\autoBookmark{subsec}{White-Box and Black-Box Models}
+Table~\ref{tab:whitebox} places every model of the study on the white-box to black-box scale introduced in \refss{sec:chap2AIMLDL}. Logistic regression and the single decision tree are white boxes in the strict sense, since a weight or a threshold on a named descriptor constitutes the entire model. The boosted learners that the pipeline selects, XGBoost on the full Tomasov representation and LightGBM elsewhere, retain the property that matters most for audit, named inputs, but their $4{,}500$ trees on Tomasov are too numerous to be inspected individually. Their transparency lies in their inputs, their split structure, and attributions that can be computed exactly for tree ensembles~\cite{lundberg2020trees}, so they are interpretable at the level of their features rather than transparent as a whole. The networks are black boxes whose decisions can be explained only retrospectively and only approximately~\cite{guidotti2018survey}. DAStatFormer comes closest to the pipeline, because its inputs are named statistics, but those statistics pass through 16 million weights of attention and gating layers before a decision is made.
+
+\begin{table}[!htbp]
+	\centering
+	\caption{Interpretability of the models compared in this study.}
+	\label{tab:whitebox}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{1.15}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{1.75cm}@{}}
+		\toprule
+		\textbf{Model} & \textbf{Input} & \textbf{Meaning of a parameter} & \textbf{Explanation of a decision} & \textbf{Class}\\
+		\midrule
+		Logistic regression, decision tree & $1{,}002$ named descriptors & A weight or a threshold on one named descriptor & Read directly from the weights or the decision path & White box\\
+		\addlinespace[3pt]
+		XGBoost or LightGBM (proposed) & $1{,}002$, 67, or 82 named descriptors, each tagged with its domain & A threshold on one named descriptor, or a leaf value & Exact Shapley attributions per window, split-based importance, and decision paths, all over named descriptors & Feature-level\\
+		\addlinespace[3pt]
+		Tomasov and Cao CNNs & RDFT spectrum or raw record & A convolution or dense weight with no assigned meaning & Post-hoc saliency, approximate & Black box\\
+		\addlinespace[3pt]
+		DASViT1D & Vector of MFCC, RDFT, and DWT coefficients & A projection or attention weight & Post-hoc attention or saliency maps, approximate & Black box\\
+		\addlinespace[3pt]
+		DAStatFormer & 24 named statistics per channel & An attention or gating weight & Post-hoc and approximate; the inputs are named but mixed by attention & Black box\\
+		\addlinespace[3pt]
+		S2-DyGNN, GAT, GCN & Preprocessed multi-channel patch & A filter, graph, or attention weight; a learned channel adjacency & Post-hoc; learned edges show which channels interact, not why & Black box\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+In this thesis, interpretability enabled three analyses that a black-box model would not have allowed. Because every column carries its domain prefix, the representation could be decomposed domain by domain, and the ablation and the recording-identity probe located the confound; for the networks the same question could be posed only externally, by changing the partition. Because every descriptor is an explicit formula, the observation that the five features on which the first run's Tomasov model split most often belonged to the 29 descriptors that per-channel z-scoring makes constant in exact arithmetic revealed the numerical residue of \refss{sec:chap5LimResidue}, and the invariance audit identified the 33 descriptors that responded to changes that should not affect them; the results of this chapter were computed after that correction. The twelve features selected on both systems describe how the energy of an event is distributed in time and across channels and how the envelope of its spectrogram evolves, statements that an engineer can check against knowledge of the events, which is not possible for a learned embedding. For perimeter security, an alert raised by the pipeline can therefore be accompanied by the descriptors that produced it, the kind of model that Rudin~\cite{rudin2019stop} argues should be preferred in high-stakes settings.
+
+Interpretability is obtained at a cost: the white-box learners are weaker than the boosted learners (on Tomasov the decision tree reaches $66.53$ and logistic regression $73.55$ macro-$F_1$, against $76.34$), and pooling over the channel axis discards the structure that enables S2-DyGNN to recover \emph{openclose}. The feature-level design made that weakness visible and explicable but did not prevent it, and its benefit to operators has not been measured (\refss{sec:chap5FutureOperators}). On balance, the pipeline is more interpretable than the networks in the sense that matters for audit, and the same property enabled this thesis to identify, and to correct, the most serious flaw in its own results.
+
+\subsection{Overall Comparison with Published Work}
+\label{sec:resSynthesis}
+\autoBookmark{subsec}{Overall Comparison with Published Work}
+Every published Tomasov accuracy that could be re-measured under leakage control decreased, that of the reconstructed CNN from $85.47\%$ to $68.74\%$ and those of the five recent architectures by between $3.88$ and $36.35$ points, and the controlled two-arm comparisons attribute a large proportion of these reductions to the evaluation protocol rather than to the reimplementations. Leakage also changes the relative standing of the methods. DAStatFormer and S2-DyGNN report the highest accuracies on the Tomasov benchmark under their own protocols, yet under identical leakage-controlled partitions the feature pipeline exceeds them by $1.69$ and $2.93$ accuracy points, although S2-DyGNN attains a higher macro-$F_1$ in its Jetson run and the graph models retain their lead on \emph{openclose}. Published figures on this benchmark therefore cannot be compared with one another, or with leakage-controlled results, until the protocol behind each is taken into account, and none of the studies reviewed in \refs{sec:chap2RelatedWorks} evaluates the stricter regimes in which performance declines further. The size of these effects is consistent with evidence from other fields: random cross-validation overestimates performance on structured data~\cite{roberts2017crossvalidation}, record-wise evaluation overstated the subject-wise accuracy of clinical sensor models~\cite{saeb2017usecase}, the apparent benefit of overlapping windows in activity recognition has been traced to splits that separate the windows of one subject~\cite{dehghani2019windows}, and leakage has been documented across machine-learning-based science~\cite{kapoor2023leakage}.
+
+These comparisons answer \textbf{RQ3}. On identical partitions, the lightweight multi-domain pipeline outperforms the CNN published with each dataset in accuracy and macro-$F_1$ on both datasets and is more accurate than all five recent architectures; in macro-$F_1$ it leads every network on Cao and every network on Tomasov except the Jetson run of S2-DyGNN, which lies above all four of that network's later runs. In its LightGBM form it is smaller than the CNNs and transformers, it trains on CPU cores, and it is interpretable at the level of its features where the networks are black boxes, at a known cost in total processing time per window and with known limits on the transferability of a fitted model.
+
+\section{Summary}%
+\label{sec:chap4Summary}
+\autoBookmark{sec}{Summary}
+Under a verified leakage-controlled protocol and with the normalisation made exact, fusion of the four domains outperformed every single domain (RQ1); consensus selection kept 67 and 82 descriptors at a cost of $2.89$ and $0.79$ macro-$F_1$ points, and the gradient-boosting learners led (RQ2); and the selected configurations outperformed the published CNNs, were more accurate than five recent architectures, and led all of them in macro-$F_1$ except one run of S2-DyGNN, although they generalised less well to unseen recordings, dates, and systems and were slower per window than the graph networks (RQ3). Chapter~\ref{chap:Conclusion} consolidates these findings and compares them with the first run, whose Tomasov figures the numerical residue had inflated.

@@ -88,6 +88,8 @@ Thesis/*.suc
 Thesis/*.syc
 Thesis/*.sym
 Thesis/*.synctex.gz
+Thesis/*.synctex(busy)
+Thesis/*.synctex.gz(busy)
 Thesis/*.toc
 
 # Original Overleaf export of the thesis, the starting point of Thesis/

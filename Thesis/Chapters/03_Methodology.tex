@@ -105,7 +105,7 @@ A further problem emerged as the work progressed. The pipeline was initially eva
 \autoBookmark{sec}{DSRM Activity 2: Requirements and Design Criteria of the Pipeline}
 In the DSRM, the second activity defines the objectives of a solution. This section states what the pipeline must do and derives, from the research objectives, the criteria against which its design is judged. Each requirement follows from one objective. From RO1, the pipeline must describe every window with descriptors from all four signal domains, because the review found no earlier study that did so, and it must allow the contribution of each domain to be measured separately. From RO2, the pipeline must fuse those descriptors, reduce them by consensus selection, and handle class imbalance within the training data, while remaining lightweight: its classifiers must train and predict on CPU cores, and its model size, training time, and processing time per window must be measured rather than assumed. From RO3, the pipeline must be evaluated against published deep learning models on identical partitions that are free of leakage, with every model measured in the same way on the same hardware.
 
-Six design criteria follow from these requirements. \emph{Effectiveness}, which follows from RO3, is measured by macro-$F_1$ and balanced accuracy on held-out data. \emph{Lightness}, which follows from RO2, is measured by four quantities on embedded hardware: the stored size of the trained model, the classification time per window, the total processing time per window including feature extraction, and the training time together with the hardware it requires. The target is CPU-only training and inference, a model of a few megabytes, classification in well under a millisecond per window, and a total processing time per window that fits within the window-arrival interval on a few CPU cores. \emph{Interpretability}, which follows from RO1 and RO2, is measured by the traceability of every selected feature to a named descriptor, a signal domain, a definition, and the code that computes it. \emph{Robustness} is measured by stability under class imbalance, repeated partitioning, and held-out acquisitions, and \emph{reproducibility} by fixed seeds, frozen partition manifests, and released code. The sixth criterion, \emph{evaluative validity}, which follows from RO3, is the property that a reported metric is measured under conditions that a deployment could reproduce. It is enforced by assertions in code rather than by statements in text.
+Six design criteria follow from these requirements. \refss{sec:chap2Criteria} established the rationale for each from the literature; this section defines how each is measured. \emph{Effectiveness}, which follows from RO3, is measured by macro-$F_1$ and balanced accuracy on held-out data. \emph{Lightness}, which follows from RO2, is measured by four quantities on embedded hardware: the stored size of the trained model, the classification time per window, the total processing time per window including feature extraction, and the training time together with the hardware it requires. The target is CPU-only training and inference, a model of a few megabytes, classification in well under a millisecond per window, and a total processing time per window that fits within the window-arrival interval on a few CPU cores. \emph{Interpretability}, which follows from RO1 and RO2, is measured by the traceability of every selected feature to a named descriptor, a signal domain, a definition, and the code that computes it. \emph{Robustness} is measured by stability under class imbalance, repeated partitioning, and held-out acquisitions, and \emph{reproducibility} by fixed seeds, frozen partition manifests, and released code. The sixth criterion, \emph{evaluative validity}, which follows from RO3, is the property that a reported metric is measured under conditions that a deployment could reproduce. It is enforced by assertions in code rather than by statements in text.
 
 \section{DSRM Activity 3: Design and Development}
 \label{sec:chap3DSRMDesign}
@@ -190,6 +190,26 @@ The intensity-based $\Phi$-OTDR release~\cite{caoxin2023opendataset} contains si
 \end{figure}
 
 Table~\ref{tab:dataset} records a property of the dataset that governs the entire analysis. Five of the nine Tomasov classes (\emph{construction}, \emph{manipulation}, \emph{openclose}, \emph{regular}, and \emph{running}) each originate from exactly one recording; for those classes, recording identity and class identity are thus the same variable. No partition of this dataset can separate the two; \refss{sec:chap3ConfoundDesign} describes the diagnostic designed to measure the consequence rather than to assume its absence.
+
+Table~\ref{tab:data_strengths} summarises the strengths and weaknesses of the two datasets that bear on this study. The weaknesses cannot be removed by the method. They are controlled where possible, by group-aware partitioning (\refss{sec:chap3Partitioning}) and by the diagnostics of \refss{sec:chap3ConfoundDesign}, and are otherwise reported as limitations (\refs{sec:chap5Limitations}).
+
+\begin{table}[!htbp]
+	\centering
+	\caption[Strengths and weaknesses of the two datasets]{Strengths and weaknesses of the two datasets used in this study, as they bear on the design and on the interpretation of the results.}
+	\label{tab:data_strengths}
+	\footnotesize
+	\setlength{\tabcolsep}{4pt}
+	\renewcommand{\arraystretch}{1.2}
+	\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.7cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+		\toprule
+		\textbf{Dataset} & \textbf{Strengths} & \textbf{Weaknesses}\\
+		\midrule
+		Tomasov (primary) & Public; nine perimeter-security classes recorded on a university campus with a fibre buried beneath the pavement; continuous streams with cell-level annotations, so every window and the raw samples that it reads can be reconstructed exactly; $1{,}700$ loci at 1.02\,m spacing, which supports spatial and spatio-temporal descriptors & Only 16 recordings, five classes each drawn from a single recording, so recording and class are confounded; imbalance of $30.9{:}1$; manual annotation whose label noise was not estimated; no released partition, and the published 256-sample stride makes consecutive windows overlap by $96.9\%$\\
+		\addlinespace[3pt]
+		Cao (evaluation) & Public; an unrelated intensity-based sensing system, so the method can be tested beyond one installation; 441 recording sessions; near balance of $1.3{:}1$; pre-segmented records that do not overlap & Released partition places 423 of the 441 sessions in both folders; two fibre spans without a per-file marker, so the sampling rate is nominal; only 12 channels at 10\,m spacing, which limits spatial resolution; interrogator not specified; one zero-byte record\\
+		\bottomrule
+	\end{tabularx}
+\end{table}
 
 \begin{figure}[!htbp]
 \centering

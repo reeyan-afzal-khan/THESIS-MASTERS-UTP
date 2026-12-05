@@ -1,0 +1,21 @@
+# Build artefacts of the concise thesis (compiled in place by build.ps1)
+main.pdf
+**/*.aux
+*.bbl
+*-blx.bib
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.run.xml
+*.sub
+*.suc
+*.syc
+*.sym
+*.synctex.gz
+*.synctex(busy)
+*.synctex.gz(busy)
+*.toc

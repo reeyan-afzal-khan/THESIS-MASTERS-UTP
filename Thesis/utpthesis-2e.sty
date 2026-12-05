@@ -70,8 +70,14 @@
 
 %%%%%
 %%%%%   SETUP FONT AS TIMES NEW ROMAN
-%%%%% Added by Taj
-\usepackage{times}
+%%%%% Added by Taj. The obsolete times package used the 1999 URW Nimbus fonts,
+%%%%% which render thin and uneven in on-screen PDF viewers; the TeX Gyre clones
+%%%%% of the same three typefaces are used instead: Termes (Times), Heros
+%%%%% (Helvetica), and Cursor (Courier), all embedded as Type 1 outline fonts.
+\usepackage[T1]{fontenc}
+\usepackage{tgtermes}
+\usepackage{tgheros}
+\usepackage{tgcursor}
 %%%%%
 %%%%%   SETUP DOUBLESPACING
 %%%%%

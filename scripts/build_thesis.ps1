@@ -32,7 +32,16 @@ if (-not (Get-Command pdflatex -ErrorAction SilentlyContinue)) {
 Push-Location (Join-Path (Split-Path -Parent $PSScriptRoot) "Thesis")
 try {
     $latexArgs = "-interaction=nonstopmode", "-halt-on-error", "-file-line-error", "-synctex=1", "main.tex"
-    foreach ($step in "pdflatex", "bibtex8", "pdflatex", "pdflatex") {
+    # A build cut off mid-run leaves a truncated main.aux that makes every later
+    # first pass fail, so if the first pass fails, delete these and retry once
+    # (as LaTeX Workshop's clean-and-retry does).
+    $auxFiles = "main.aux", "main.bbl", "main.blg", "main-blx.bib", "main.bcf", "main.run.xml",
+                "main.toc", "main.lof", "main.lot", "main.out", "main.sym", "main.sub",
+                "main.syc", "main.suc", "main.synctex(busy)", "main.synctex.gz(busy)"
+    $steps = "pdflatex", "bibtex8", "pdflatex", "pdflatex"
+    $retried = $false
+    for ($i = 0; $i -lt $steps.Count; $i++) {
+        $step = $steps[$i]
         Write-Host "==> $step"
         if ($step -eq "bibtex8") {
             bibtex8 --wolfgang main | Out-Null
@@ -42,6 +51,13 @@ try {
             }
         } else {
             pdflatex @latexArgs | Out-Null
+        }
+        if ($LASTEXITCODE -and $i -eq 0 -and -not $retried) {
+            Write-Warning "First pass failed - deleting auxiliary files and retrying once"
+            Remove-Item -LiteralPath $auxFiles -ErrorAction SilentlyContinue
+            $retried = $true
+            $i--
+            continue
         }
         if ($LASTEXITCODE) {
             $log = if ($step -eq "bibtex8") { "main.blg" } else { "main.log" }
