@@ -1,4 +1,4 @@
-This appendix states where the implementation, partition manifests, and result artefacts of this thesis are available, so that its results can be audited on identical partitions and other models can be evaluated on the two benchmarks without the leakage of the released protocols.
+This appendix states where the implementation, partition manifests, and result artefacts of this thesis are available, so that its results can be reproduced on identical partitions and other models can be evaluated on the two benchmarks without the leakage of the released protocols.
 
 \section{Code and Result Artefacts}
 \label{sec:codeAvailability}
@@ -6,6 +6,6 @@ The code is publicly available in the following repository, and the version desc
 \begin{center}
 \url{https://github.com/reeyan-afzal-khan/THESIS-MASTERS-UTP}
 \end{center}
-It comprises a shared Python library (\texttt{dasfe}) and a numbered notebook series that runs every stage of the study, from the leakage audit to the cross-dataset tests. The dependencies are pinned in \texttt{requirements.txt}, and the script \texttt{\_run\_all.py} in the \texttt{Experiment} folder re-executes the notebooks in order, as the README describes.
+It comprises a shared Python library (\texttt{dasfe}) and a numbered notebook series that runs every stage of the study, from the leakage assessment to the cross-dataset tests. The dependencies are pinned in \texttt{requirements.txt}, and the script \texttt{\_run\_all.py} in the \texttt{Experiment} folder re-executes the notebooks in order, as the README describes.
 
 The frozen partition of each dataset is released as a manifest keyed by sample identifier, from which every experiment reads its split membership (\refss{sec:chap3Implementation}). The per-experiment predictions, full-precision metrics, experiment registry, baseline assumption files, and a script that regenerates the reported tables are stored with the code. The pipeline results of Chapter~\ref{chap:ResultsAndDiscussion} and the seed runs of \refss{sec:resSOTA} are in \texttt{Rerun/fixed}, and the first run of Table~\ref{tab:residue_effect}, the baseline results, and the board measurements are in \texttt{Results}.

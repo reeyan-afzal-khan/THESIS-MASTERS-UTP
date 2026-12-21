@@ -23,18 +23,6 @@
 	giveninits= false,
 ]{biblatex}
 \addbibresource{ref.bib}
-% biblatex 3.22's bibtex backend never reloads the previous run's citation
-% list, so with sorting=none every build ends with a false "Please (re)run
-% BibTeX" and "There were undefined references".  Reload it here; this is a
-% no-op once biblatex does it itself.
-\makeatletter
-\def\thesis@lastcites#1{%
-	\ifcsundef{blx@prelim@lastcites@#1}{}{%
-		\ifcsundef{blx@lastcites@#1}
-			{\forlistcsloop{\listcsgadd{blx@lastcites@#1}}{blx@prelim@lastcites@#1}}
-			{}}}
-\appto\blx@bblend{\forlistloop\thesis@lastcites\blx@alllastrefsections}
-\makeatother
 
 \usepackage{forest}
 \usepackage{dsfont}
@@ -121,13 +109,13 @@
 \degree{Master of Science in Information Technology}
 \facu{Faculty of Science, Management \& Computing}
 \mainsupervisor{Dr~Shuhaida Bt M Shuhidan}
-\cosupervisora{Assoc.~Prof.~Ts~Dr~Izzatdin B A Aziz}
+\cosupervisora{~Prof.~Ts~Dr~Izzatdin B A Aziz}
 
 %-------------For Confidentiality---------------------------------
 % Uncomment the following line For Confidential  work
-% \confidentialTrue{$\checkmark$}
+% \confidentialTrue{\CheckedBox}
 % Uncomment the following line For Non-confidential work
-\confidentialFalse{$\checkmark$}
+\confidentialFalse{\CheckedBox}
 
 \submitdate{\ifcase\the\month\or%
 		JANUARY\or%
@@ -256,7 +244,6 @@
 \autoBookmark{chap}{CONCLUSIONS AND FUTURE DIRECTIONS}
 \input{Chapters/05_Conclusion}
 
-
 \clearpage
 %6. Bibliography
 \addtocontents{toc}{\protect\setcounter{tocdepth}{1}}
@@ -272,7 +259,7 @@
 	% \raggedright
 	% \bibliographystyle{unsrt}
 	% \bibliography{refs}
-	\printbibliography[title={\normalsize\normalfont\centering{REFERENCES}}]%<options>]
+	\printbibliography[title={\normalsize\normalfont\centering{REFERENCES}}]%<options>
 \end{singlespace}
 \clearpage
 
